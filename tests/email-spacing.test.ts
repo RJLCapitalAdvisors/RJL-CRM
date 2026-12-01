@@ -52,3 +52,19 @@ test("a pref deal on a property value: Property Value, no purchase wording, no e
     assert.ok(text.includes("Last Dollar Exposure: $54,476,473 (86.33% LTV)"), text);
   }
 });
+
+// Dec 1, 2026: paragraphs pasted from Outlook carry "margin:0in" and no class; with the typed blank lines dropped they closed up in
+// the editor (fixed there, .send-email in globals.css). What goes out was right all along: one empty line between each.
+test("paragraphs pasted with margin 0 go out one empty line apart", () => {
+  const html =
+    `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;">` +
+    `<p style="margin:0 0 10pt 0;">Hi - hope you are well.</p>` +
+    `<p style="margin:0in"><span style="font-size:11.0pt">First pasted line.</span></p>` +
+    `<p style="margin:0in"><span style="font-size:11.0pt">Second pasted line.</span></p>` +
+    `<p style="margin:0in"><span style="font-size:11.0pt">Third pasted line.</span></p>` +
+    SIG +
+    `</div>`;
+  const out = outlookBlankLines(tidyWordBlocks(html));
+  assert.equal(count(out, BLANK_LINE), 4);
+  assert.ok(out.includes(`First pasted line.</span></p>${BLANK_LINE}<p`), "an empty line after a pasted paragraph");
+});

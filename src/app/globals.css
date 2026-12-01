@@ -213,3 +213,26 @@ body.acquisitions {
 .tok-editor a { color: #1d4ed8; text-decoration: underline; }
 .tok-editor h1, .tok-editor h2, .tok-editor h3 { font-weight: 700; margin: 0 0 6pt 0; }
 .tok-editor table { max-width: 100%; }
+
+/*
+ * The email editor on Send deal, Follow ups and a reach out's Send page (Jonathan, Dec 1, 2026: "every time I click launch, the lines
+ * collapse into one another"). Every paragraph of the body stands one line from the next, whatever margin it came with: text pasted
+ * from Word or Outlook carries "margin: 0" on each paragraph, and the blank lines typed between them are dropped when the box is
+ * left, because the email goes out with exactly one empty line between paragraphs (email-html.ts outlookBlankLines). So the editor
+ * shows that one line itself. List items stay tight and the signature is left as it is.
+ */
+.send-email :is(p, div):not([data-signature]):not([data-signature] *):not(li *):not(td *):not(:has(p, div, ul, ol, table)) {
+  margin: 0 0 10pt 0 !important;
+}
+.send-email :is(ul, ol):not([data-signature] *) {
+  margin-top: 0 !important;
+  margin-bottom: 10pt !important;
+}
+.send-email li :is(p, div) {
+  margin: 0 !important;
+}
+/* an older email with no marked signature: its signature lines (Word lines, line-height normal) stay tight */
+.send-email:not(:has([data-signature])) :is(p, div):not([data-signature]):not(li *)[style*="line-height:normal"],
+.send-email:not(:has([data-signature])) :is(p, div):not([data-signature]):not(li *)[style*="line-height: normal"] {
+  margin: 0 !important;
+}

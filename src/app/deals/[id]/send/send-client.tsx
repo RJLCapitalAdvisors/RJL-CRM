@@ -463,6 +463,9 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   // Blank lines typed between paragraphs go when you leave the box (Jonathan, Nov 11, 2026: Aviel typed extra lines to space the
   // email, and "they should all be the same and uniform"). Every paragraph already stands one empty line from the next, here and in
   // Outlook (email-html.ts outlookBlankLines), so the email reads here the way it will go. The signature is never touched.
+  // Dec 1, 2026: that only held for paragraphs the CRM wrote. Text pasted from Word or Outlook comes as paragraphs with "margin: 0",
+  // so with the typed blank lines gone its lines closed up on screen the moment the box was left (clicking LAUNCH leaves it), while
+  // the email that went out was spaced. The editor now spaces every paragraph itself (.send-email in globals.css), whatever it carries.
   const dropBlankLines = () => {
     const el = editor.current;
     if (!el) return;
@@ -1254,7 +1257,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                 onInput={commitEdit}
                 onKeyUp={readCaretFont}
                 onMouseUp={readCaretFont}
-                className="min-h-[420px] p-4 text-[11pt] outline-none [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-[10pt] [&_p]:mt-0 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-[10pt] [&_li]:mb-0 [&_li_p]:m-0"
+                className="send-email min-h-[420px] p-4 text-[11pt] outline-none [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mb-[10pt] [&_p]:mt-0 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-[10pt] [&_li]:mb-0 [&_li_p]:m-0"
                 style={{ fontFamily: "Calibri, Arial, sans-serif" }}
               />
             </div>
