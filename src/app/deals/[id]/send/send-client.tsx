@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ClaudeMark } from "@/components/claude-mark";
 import { useRouter } from "next/navigation";
 import { Bold, File, FileImage, FileSpreadsheet, FileText, Italic, List, ListOrdered, PenLine, Presentation, Underline } from "lucide-react";
@@ -9,7 +9,7 @@ import { hasMarker, withFirstName, withoutName } from "@/lib/first-name-marker";
 import { applyEdits, diffBlocks, greetingName, splitBlocks, type FirmDraft } from "@/lib/firm-draft";
 import { Send, Star } from "lucide-react";
 import { dealFieldsOf, MERGE_FIELDS, refreshDealFields } from "@/lib/merge";
-import { refreshFromLatestAction, addFirmAction, cancelLaunchAction, launchAction, learnFirstNameAction, previewFollowupEmail, previewGeneralEmail, previewToMeAction, pumpLaunchAction, retryFailedAction, reviseGeneralEmailAction, saveSendStateAction, searchInvestorCompanies } from "./actions";
+import { refreshFromLatestAction, addFirmAction, cancelLaunchAction, launchAction, learnFirstNameAction, previewFollowupEmail, previewGeneralEmail, previewToMeAction, pumpLaunchAction, retryFailedAction, reviseGeneralEmailAction, rowStagesAction, saveSendStateAction, searchInvestorCompanies } from "./actions";
 import { Eye } from "lucide-react";
 import { fileDrag } from "@/components/file-drag";
 import { EmailRow, type EmailRowData } from "@/components/email-row";
@@ -86,8 +86,58 @@ function FileIcon({ name }: { name: string }) {
  * Everything you do here saves itself to the deal a second after you do it, so you can leave and come back.
  * Bottom: "Send preview email to me" (the General one goes with a blank greeting) and LAUNCH (each firm gets its own email).
  */
-export function SendClient({ mode = "send", round = 1, dealId, firms, templates, defaultTemplateId, files, saved, team = [], initialLaunch = null, filesEmptyNote }: { mode?: "send" | "followup"; round?: number; dealId: string; firms: Firm[]; templates: { id: string; name: string }[]; defaultTemplateId: string; files: DealFileLite[]; saved: SendState | null; team?: { name: string; email: string }[]; initialLaunch?: LaunchStatus | null; filesEmptyNote?: string }) {
+export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpen, templates, defaultTemplateId, files, saved, team = [], initialLaunch = null, filesEmptyNote }: { mode?: "send" | "followup"; round?: number; dealId: string; firms: Firm[]; templates: { id: string; name: string }[]; defaultTemplateId: string; files: DealFileLite[]; saved: SendState | null; team?: { name: string; email: string }[]; initialLaunch?: LaunchStatus | null; filesEmptyNote?: string }) {
   const followup = mode === "followup";
+  /**
+   * The stages as they stand now, not as they stood when the page opened (Jonathan, Dec 1, 2026: "ordered by color as responses come
+   * in"). Once a minute while the tab is showing, and when it comes back, the page asks which tracker rows changed since it last
+   * asked (a first full read, then only the changed rows: a few bytes) and lays them over the firms it was opened with; the
+   * colour, the wording and the order of the tokens all follow, and on Follow ups a firm that answers leaves the round by itself.
+   */
+  const opened = useRef(firmsAtOpen);
+  const stagesAsOf = useRef<string | null>(null);
+  const [stages, setStages] = useState<{ from: Firm[]; map: Record<string, number> }>({ from: firmsAtOpen, map: {} });
+  useEffect(() => {
+    if (opened.current === firmsAtOpen) return;
+    opened.current = firmsAtOpen; // the page was read again: what it holds is the newest there is, so the next ask starts over
+    stagesAsOf.current = null;
+  }, [firmsAtOpen]);
+  const firms = useMemo(() => {
+    if (stages.from !== firmsAtOpen) return firmsAtOpen;
+    let moved = false;
+    const now = firmsAtOpen.map((f) => {
+      const st = stages.map[f.rowId];
+      if (st == null || st === f.status) return f;
+      moved = true;
+      return { ...f, status: st };
+    });
+    return moved ? now : firmsAtOpen;
+  }, [firmsAtOpen, stages]);
+  useEffect(() => {
+    let alive = true;
+    let busy = false;
+    let last = Date.now(); // the page has just been read: the first ask waits its minute
+    const read = async () => {
+      if (busy || document.visibilityState !== "visible" || Date.now() - last < 30_000) return;
+      busy = true;
+      last = Date.now();
+      const from = opened.current;
+      const r = await rowStagesAction(dealId, stagesAsOf.current).catch(() => null);
+      busy = false;
+      if (!alive || !r || opened.current !== from) return;
+      stagesAsOf.current = r.at;
+      if (r.rows.length) setStages((s) => ({ from, map: { ...(s.from === from ? s.map : {}), ...Object.fromEntries(r.rows) } }));
+    };
+    const t = setInterval(read, 60_000);
+    document.addEventListener("visibilitychange", read);
+    window.addEventListener("focus", read);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", read);
+      window.removeEventListener("focus", read);
+    };
+  }, [dealId]);
   // Follow ups come in rounds (Jonathan, Oct 8, 2026): round 1 goes to firms sent and quiet; the final round (2) to firms still quiet after follow-up 1
   const wantStatus = round > 1 ? 3 : 2;
   /** Follow ups: a firm that answered, passed, was already followed up, or has no sent email on record is shaded out and left out by default. */
@@ -106,7 +156,8 @@ export function SendClient({ mode = "send", round = 1, dealId, firms, templates,
   /**
    * Send deal: the tokens sit together by colour (Jonathan, Nov 25, 2026: "as they change color they'll organize themselves by color",
    * as Follow ups does): not sent yet first, then sent, followed up, taking a look, interested, intro made, term sheet, and the
-   * passes last. A firm moves the moment its email goes out; inside a colour the firms keep the order they came in.
+   * passes last. A firm moves the moment its email goes out, and again when its answer moves it on the tracker (the minute's read above);
+   * inside a colour the firms keep the order they came in.
    */
   const sendBucket = (f: Firm) => { const st = statusNow(f); return st <= 1 ? 0 : st === 7 || st === 8 ? 20 : st; };
   /** Each token wears its stage colour, see-through; a pass is a light red (Follow ups since Oct 2026; Send deal too, Jonathan, Oct 28, 2026). */

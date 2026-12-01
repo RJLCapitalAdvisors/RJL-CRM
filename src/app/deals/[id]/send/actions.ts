@@ -175,6 +175,20 @@ export async function refreshFromLatestAction(dealId: string) {
   }
 }
 
+/**
+ * The Send deal and Follow ups pages ask this once a minute while they are open: which tracker rows moved since `since` (the `at`
+ * of the last answer), so a firm's token changes colour and place when its answer comes in. Without `since`, every row. Two
+ * columns and, after the first ask, only the rows that changed: it costs next to nothing to leave a page open all day.
+ */
+export async function rowStagesAction(dealId: string, since: string | null): Promise<{ at: string; rows: [string, number][] }> {
+  const at = new Date();
+  const from = since ? new Date(since) : null;
+  // two minutes of overlap: the rows are stamped by whichever server wrote them, and the clocks need not agree to the second
+  const after = from && !Number.isNaN(from.getTime()) ? new Date(from.getTime() - 120_000) : null;
+  const rows = await prisma.dealInvestor.findMany({ where: { dealId, ...(after ? { updatedAt: { gt: after } } : {}) }, select: { id: true, status: true } });
+  return { at: at.toISOString(), rows: rows.map((r) => [r.id, r.status]) };
+}
+
 /** Autosave for the Send deal page: the General email, per-firm edits, who gets what, files, template. Kept on the deal. */
 export async function saveSendStateAction(dealId: string, state: Record<string, unknown>, mode: Mode = "send", round = 1) {
   const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { details: true } });
