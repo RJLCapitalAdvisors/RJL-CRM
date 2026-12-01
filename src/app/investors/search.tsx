@@ -153,6 +153,47 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
       /* private window */
     }
   }, [picked, storeKey, onReportSet]);
+  // Reach out: the ticks are kept in this browser as they are made (Jonathan, Dec 1, 2026: "a way to save the list before going on
+  // to the write email page"; Aviel opens company pages to tick people while he picks, and came back to an empty list). Leaving the
+  // page, closing the tab or stopping the reach out keeps the list; coming back opens it where it was left; "Next: write the email"
+  // and "untick all" clear it. One list per search (investors, sponsors) per browser.
+  const reachKey = engagement ? null : `reach-picks:${audience}`;
+  const readReach = (): { ids: string[]; open: boolean; at: string | null } => {
+    try {
+      const v = JSON.parse((reachKey && window.localStorage.getItem(reachKey)) || "null") as { ids?: unknown; open?: unknown; at?: unknown } | null;
+      const known = new Set(rows.map((r) => r.id));
+      const ids = Array.isArray(v?.ids) ? (v!.ids as unknown[]).filter((x): x is string => typeof x === "string" && known.has(x)).slice(0, MAX_REACH) : [];
+      return { ids, open: Boolean(v?.open), at: typeof v?.at === "string" ? v.at : null };
+    } catch {
+      return { ids: [], open: false, at: null };
+    }
+  };
+  const writeReach = (ids: string[], open: boolean) => {
+    const at = new Date().toISOString();
+    try {
+      if (!reachKey) return;
+      if (ids.length) window.localStorage.setItem(reachKey, JSON.stringify({ ids, open, at }));
+      else window.localStorage.removeItem(reachKey);
+    } catch {
+      /* private window: the ticks last for this visit only */
+    }
+    setReachSaved({ n: ids.length, at: ids.length ? at : null });
+  };
+  const [reachSaved, setReachSaved] = useState<{ n: number; at: string | null }>({ n: 0, at: null });
+  useEffect(() => {
+    if (!reachKey) return;
+    const s = readReach();
+    setReachSaved({ n: s.ids.length, at: s.ids.length ? s.at : null });
+    if (s.open && s.ids.length) {
+      setPicked(new Set(s.ids));
+      setPick("reach");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reachKey]);
+  useEffect(() => {
+    if (pick === "reach") writeReach([...picked], true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picked, pick]);
   const togglePick = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const forget = () => { try { if (storeKey) window.localStorage.removeItem(storeKey); } catch { /* nothing to forget */ } };
   const [spec, setSpec] = useState<Spec>({ ...EMPTY, ...(preset ?? {}) });
@@ -212,12 +253,12 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
         {!engagement && (
           <div className="mb-3 space-y-1.5">
             {!sponsor && (
-              <button type="button" className={`w-full ${pick === "list" ? "btn-primary" : "btn-secondary"}`} title="Tick firms in the list on the right, then open them as a list in a blank email" onClick={() => { setPicked(new Set()); setPick(pick === "list" ? "" : "list"); }}>
+              <button type="button" className={`w-full ${pick === "list" ? "btn-primary" : "btn-secondary"}`} title="Tick firms in the list on the right, then open them as a list in a blank email" onClick={() => { if (pick === "reach") writeReach([...picked], false); setPicked(new Set()); setPick(pick === "list" ? "" : "list"); }}>
                 {pick === "list" ? "Stop making the list" : "Make list"}
               </button>
             )}
-            <button type="button" className={`w-full ${pick === "reach" ? "btn-primary" : "btn-secondary"}`} title={`Tick up to ${MAX_REACH} firms, then write one email and send them the brochure one at a time, like a deal send`} onClick={() => { setPicked(new Set()); setReachError(null); setPick(pick === "reach" ? "" : "reach"); }}>
-              {pick === "reach" ? "Stop the reach out" : "Reach out"}
+            <button type="button" className={`w-full ${pick === "reach" ? "btn-primary" : "btn-secondary"}`} title={`Tick up to ${MAX_REACH} firms, then write one email and send them the brochure one at a time, like a deal send`} onClick={() => { setReachError(null); if (pick === "reach") { writeReach([...picked], false); setPicked(new Set()); setPick(""); } else { setPicked(new Set(readReach().ids)); setPick("reach"); } }}>
+              {pick === "reach" ? "Stop the reach out" : reachSaved.n ? `Reach out · ${reachSaved.n} saved` : "Reach out"}
             </button>
             {outreaches.length > 0 && (
               <div className="text-[11px] text-muted">
@@ -334,6 +375,11 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
           <div className="flex flex-wrap items-center gap-3 border-b border-line bg-cream-50 px-4 py-2">
             <span className="text-xs font-semibold text-sky-600">Reach out</span>
             <span className="text-sm text-muted">{picked.size} of {MAX_REACH} firms ticked</span>
+            {picked.size > 0 && reachSaved.n === picked.size && (
+              <span className="text-xs text-emerald-700" title="The ticked firms are kept in this browser as you go: open a company, close the tab or stop the reach out, and the list is here when you come back. It clears when you go on to write the email.">
+                Saved{reachSaved.at ? ` ${new Date(reachSaved.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""}
+              </span>
+            )}
             {picked.size >= MAX_REACH && <span className="text-xs text-amber-700">{MAX_REACH} is the most for one reach out</span>}
             <button type="button" className="text-xs text-muted hover:underline" title={`Tick the first ${MAX_REACH} firms the specs match`} onClick={() => setPicked((s) => { const n = new Set(s); for (const r of out) { if (n.size >= MAX_REACH) break; n.add(r.id); } return n; })}>
               tick the first {Math.min(MAX_REACH, out.length)} matching
@@ -345,7 +391,7 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
             )}
             <span className="text-xs text-muted">Next comes the Send page: write the email, add the brochure, launch; one email at a time, as a deal goes out.</span>
             <div className="ml-auto flex flex-col items-end gap-1">
-              <button type="button" className="btn-primary" disabled={!picked.size || starting} onClick={() => { setReachError(null); startNow(async () => { const r = await startOutreach([...picked], audience); if (r.ok) router.push(`${base}/reach/${r.id}/send`); else setReachError(r.reason); }); }}>
+              <button type="button" className="btn-primary" disabled={!picked.size || starting} onClick={() => { setReachError(null); startNow(async () => { const r = await startOutreach([...picked], audience); if (r.ok) writeReach([], false); if (r.ok) router.push(`${base}/reach/${r.id}/send`); else setReachError(r.reason); }); }}>
                 {starting ? "Setting up…" : "Next: write the email"}
               </button>
               {reachError && <span className="max-w-[320px] text-right text-xs text-red-700">{reachError}</span>}

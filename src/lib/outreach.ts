@@ -45,7 +45,9 @@ export async function createOutreach(companyIds: string[], audience: Audience = 
   const deal = await prisma.deal.create({ data: { name, stage: OUTREACH_STAGE, ownerId, details: JSON.stringify({ outreach: true, audience }) } });
   let firms = 0;
   for (const cid of ids) {
-    const c = await bestContactForCompany(cid);
+    // the person starred (else ticked) on the company page is the firm's row; with nobody picked there, whoever we write to most (Jonathan, Dec 1, 2026)
+    const chosen = await prisma.contact.findFirst({ where: { companyId: cid, dealSend: true, email: { not: null }, departedAt: null, unsubscribed: false }, orderBy: [{ dealAddress: "desc" }, { lastActivityAt: { sort: "desc", nulls: "last" } }], select: { id: true } });
+    const c = chosen ?? (await bestContactForCompany(cid));
     if (!c) continue;
     await prisma.dealInvestor.create({ data: { dealId: deal.id, contactId: c.id, status: 1 } }).catch(() => null);
     firms++;

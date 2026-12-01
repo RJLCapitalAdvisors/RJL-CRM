@@ -14,10 +14,11 @@ import { Eye } from "lucide-react";
 import { fileDrag } from "@/components/file-drag";
 import { EmailRow, type EmailRowData } from "@/components/email-row";
 import { statusOf } from "@/lib/tracker";
+import { autoGreet, autoTo as autoToFor, keepsSaved, touchedByHand } from "@/lib/send-picks";
 import type { LaunchStatus } from "@/lib/launch-queue";
 
 export type Person = { id: string; name: string; firstName?: string; lastName?: string | null; email: string; title: string | null; bounced?: boolean; unsubscribed?: boolean; phone?: string | null; linkedin?: string | null; lastActivityAt?: string | null };
-export type Firm = { rowId: string; status: number; company: string; domain: string | null; people: Person[]; primaryContactId: string; addressTo?: string[]; extraContactIds: string[]; defaultContactIds: string[]; openingLine: string | null; bodyOverride: string | null; draftOpen: boolean; followupTo?: string | null; sentOn?: string | null; sentEmail?: EmailRowData | null; followups?: number; departures?: { contactId: string; name: string; replacements: string[] }[]; unreached?: boolean };
+export type Firm = { rowId: string; status: number; company: string; domain: string | null; people: Person[]; primaryContactId: string; addressTo?: string[]; picks?: string[]; extraContactIds: string[]; defaultContactIds: string[]; openingLine: string | null; bodyOverride: string | null; draftOpen: boolean; followupTo?: string | null; sentOn?: string | null; sentEmail?: EmailRowData | null; followups?: number; departures?: { contactId: string; name: string; replacements: string[] }[]; unreached?: boolean };
 export type DealFileLite = { key: string; name: string; size: number; url?: string | null };
 /** fields: each marked ticket field as it was last refreshed, so a later refresh can tell an edited paragraph (kept) from an untouched one (replaced). */
 type Draft = { subject: string; html: string; touched: boolean; fields?: Record<string, string> };
@@ -26,7 +27,7 @@ const plain = (h: string) => h.replace(/<[^>]+>/g, "").replace(/&nbsp;|&#8203;|â
 /** A field's name as the person knows it: the merge list's label up to its first parenthesis or colon. */
 const fieldLabel = (k: string) => (MERGE_FIELDS.find((f) => f.key === k)?.label ?? k.replace(/^deal\.(details\.)?/, "")).split(/[(:]/)[0].trim();
 /** Everything on this page that is worth keeping if you leave and come back (kept on the deal, per deal). A firm's draft is its block edits over the General email (an older save may carry a full html copy, converted on load). */
-export type SendState = { templateId?: string; general?: Draft | null; drafts?: Record<string, FirmDraft | Draft>; include?: string[]; to?: Record<string, string[]>; primary?: Record<string, string[]>; chosenFiles?: string[]; cc?: string; savedAt?: string; autoTicked?: string[] };
+export type SendState = { templateId?: string; general?: Draft | null; drafts?: Record<string, FirmDraft | Draft>; include?: string[]; to?: Record<string, string[]>; primary?: Record<string, string[]>; chosenFiles?: string[]; cc?: string; savedAt?: string; autoTicked?: string[]; toTouched?: string[] };
 
 /** Where the caret sits in an editor, as a count of text characters before it (survives the editor's html being put back). */
 function caretOffset(root: HTMLElement): number | null {
@@ -63,7 +64,6 @@ function placeCaret(root: HTMLElement, offset: number) {
   }
 }
 
-const MAX_AUTO_TO = 3; // same as MAX_AUTO_RECIPIENTS in send-deal.ts
 const GENERAL = "general";
 
 /** The icon a file gets in the attachments row: Excel green, PDF red, Word blue, PowerPoint orange, pictures, anything else grey. */
@@ -185,11 +185,15 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   const [pickOpen, setPickOpen] = useState(!saved?.templateId); // the template list is open until one has been chosen for this deal
   const savedInclude = saved?.include?.filter((id) => firms.some((f) => f.rowId === id)) ?? [];
   const [include, setInclude] = useState<Set<string>>(new Set(savedInclude.length ? savedInclude : firms.filter((f) => (followup ? !shaded(f) : f.status <= 1)).map((f) => f.rowId)));
-  /** The people ticked at a firm before anyone touches it: never more than three on a deal email (Jonathan, Oct 27, 2026); a follow-up goes to everyone the deal email went to. */
-  const autoTo = (f: Firm) => {
-    const ids = (f.extraContactIds.length ? [f.primaryContactId, ...f.extraContactIds] : f.defaultContactIds).filter((id, i, all) => all.indexOf(id) === i && f.people.some((p) => p.id === id));
-    return followup ? ids : ids.slice(0, MAX_AUTO_TO);
-  };
+  /**
+   * The people ticked at a firm before anyone touches it (send-picks.ts): the ones ticked "on deal emails" on the company page, all of
+   * them (Jonathan, Dec 1, 2026); with none ticked there, the usual people, never more than three on a deal email (Oct 27, 2026); a
+   * follow-up goes to everyone the deal email went to. A firm whose people were changed here by hand keeps that (toTouched, saved
+   * with the page); any other firm not yet sent follows the company page every time the page opens.
+   */
+  const autoTo = (f: Firm) => autoToFor(f, followup);
+  const savedStands = (f: Firm) => !followup && keepsSaved(f, saved?.to?.[f.rowId], saved?.toTouched);
+  const toTouched = useRef<Set<string>>(new Set(saved?.toTouched ?? firmsAtOpen.filter((f) => touchedByHand(f, saved?.to?.[f.rowId], undefined)).map((f) => f.rowId)));
   /**
    * Someone at the firm left and their notice named a colleague (Jonathan, Oct 27, 2026: "when someone leaves a firm (like CBRE) the
    * suggested new contact is added ... immediately so I could resend to them"): when the person who left was picked, was the report's
@@ -207,14 +211,14 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     }
     return ids;
   };
-  const [to, setTo] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, swapDeparted(f, new Set((followup ? null : saved?.to?.[f.rowId])?.filter((id) => f.people.some((p) => p.id === id)) ?? autoTo(f)), initialTicked)]))); // Follow ups: the people the deal email went to, every time
+  const [to, setTo] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, swapDeparted(f, new Set((savedStands(f) ? saved?.to?.[f.rowId] : null)?.filter((id) => f.people.some((p) => p.id === id)) ?? autoTo(f)), initialTicked)]))); // Follow ups: the people the deal email went to, every time
   const [autoTicked] = useState<Set<string>>(initialTicked);
   const [general, setGeneral] = useState<Draft | null>(saved?.general ?? null);
   const [cc, setCc] = useState<string>(saved?.cc ?? ""); // copied on every firm's email (teammates, usually)
   const ccList = () => cc.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x.includes("@"));
   const [drafts, setDrafts] = useState<Record<string, FirmDraft>>(() => Object.fromEntries(Object.entries(saved?.drafts ?? {}).map(([k, v]) => [k, "edits" in v ? v : { edits: [], touched: true, html: v.html, subject: v.subject }]))); // firms whose email was edited on its own: block edits over the General email
   // who the greeting addresses at each firm: the row's person, or whoever Jonathan stars (several: "Hi Dave/Jon")
-  const [primary, setPrimary] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, new Set((saved?.primary?.[f.rowId] ?? (f.addressTo?.length ? f.addressTo : [f.primaryContactId])).filter((id) => f.people.some((p) => p.id === id)))]))); // starred on the company page first (Oct 8, 2026)
+  const [primary, setPrimary] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, new Set(((followup || savedStands(f) ? saved?.primary?.[f.rowId] : null) ?? autoGreet(f)).filter((id) => f.people.some((p) => p.id === id)))]))); // starred on the company page first (Oct 8, 2026)
   const [learned, setLearned] = useState<Record<string, string>>({}); // first names typed into a greeting this session, by contact id
   // "Who is receiving this?" (Jonathan, Oct 28, 2026): the people ticked across the firms, with what we hold on them, and a first-name box that saves to the contact
   const [whoOpen, setWhoOpen] = useState(false);
@@ -427,7 +431,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     const t0 = setTimeout(() => setSaveState("dirty"), 0);
     const t = setTimeout(() => {
       setSaveState("saving");
-      const state: SendState = { templateId, general, drafts, include: [...include], to: Object.fromEntries(Object.entries(to).map(([k, v]) => [k, [...v]])), primary: Object.fromEntries(Object.entries(primary).map(([k, v]) => [k, [...v]])), chosenFiles: [...chosenFiles], cc, savedAt: new Date().toISOString(), autoTicked: [...autoTicked] };
+      const state: SendState = { templateId, general, drafts, include: [...include], to: Object.fromEntries(Object.entries(to).map(([k, v]) => [k, [...v]])), primary: Object.fromEntries(Object.entries(primary).map(([k, v]) => [k, [...v]])), chosenFiles: [...chosenFiles], cc, savedAt: new Date().toISOString(), autoTicked: [...autoTicked], toTouched: [...toTouched.current] };
       saveSendStateAction(dealId, state, mode, round)
         .then((r) => setSaveState(r?.ok === false ? "idle" : "saved")) // a colleague's reach out is look-only: nothing was saved, so it does not say Saved
         .catch(() => setSaveState("dirty"));
@@ -510,6 +514,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   };
 
   const togglePrimary = (rowId: string, pid: string) => {
+    toTouched.current.add(rowId); // changed by hand here: the company page no longer decides for this firm
     setPrimary((s) => {
       const n = new Set(s[rowId] ?? []);
       if (n.has(pid)) n.delete(pid);
@@ -601,6 +606,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   };
   const needsResend = (f: Firm) => needsResendRow(f, results[f.rowId]);
   const togglePerson = (rowId: string, pid: string) => {
+    toTouched.current.add(rowId); // changed by hand here: the company page no longer decides for this firm
     setTo((s) => {
       const n = new Set(s[rowId] ?? []);
       if (n.has(pid)) n.delete(pid);

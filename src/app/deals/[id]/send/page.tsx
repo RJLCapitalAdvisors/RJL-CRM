@@ -83,6 +83,8 @@ export default async function SendDealPage({ params }: { params: Promise<{ id: s
     primaryContactId: r.contactId,
     // starred on the company page: the people the email is addressed to (their first names in the greeting)
     addressTo: (r.contact.company?.contacts ?? []).filter((c) => c.dealAddress).map((c) => c.id),
+    // ticked "on deal emails" on the company page: the people the email goes to, all of them (Jonathan, Dec 1, 2026)
+    picks: (r.contact.company?.contacts ?? []).filter((c) => c.dealSend && !c.unsubscribed).map((c) => c.id),
     extraContactIds: r.extraContactIds ? (JSON.parse(r.extraContactIds) as string[]) : [],
     // who we usually write to at this firm (from the email log); falls back to the report's contact
     // a reach out goes to one person per firm by default (Jonathan, Oct 28, 2026): the best-ranked of the usual recipients
