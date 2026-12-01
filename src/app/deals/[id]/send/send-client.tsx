@@ -151,8 +151,18 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   const statusNow = (f: Firm) => (!results[f.rowId]?.ok ? f.status : followup ? (f.status === 2 ? 3 : f.status) : f.status <= 1 ? 2 : f.status);
   /** This round's firms: at the stage the round is for, with the earlier rounds behind them, a thread to reply on, and not sent in this session. A firm turned on with + gets whatever round it is due. */
   const shaded = (f: Firm) => followup && (statusNow(f) !== wantStatus || (round > 1 ? (f.followups ?? 0) < round - 1 : (f.followups ?? 0) !== 0) || !f.followupTo || Boolean(f.unreached) || Boolean(results[f.rowId]?.ok));
-  /** Follow ups: this round's firms first, then the other followed up or quiet ones, then the ones that answered, then passes, then firms with no sent email on record. */
-  const bucket = (f: Firm) => (!f.followupTo ? 5 : !shaded(f) ? 0 : statusNow(f) === 2 || statusNow(f) === 3 ? 1 : statusNow(f) === 7 || statusNow(f) === 8 ? 4 : statusNow(f) === 1 ? 2 : 3);
+  /**
+   * Follow ups: this round's firms first, then everyone else by colour (Jonathan, Dec 1, 2026: the purple "nobody there has it" firms
+   * sat scattered among the yellow followed up ones): the rest of the round's own colour, the other quiet colour, then taking a look,
+   * interested, intro made, term sheet, the grey not sent ones, and the passes last. Inside a colour a firm with no sent email on
+   * record sits after the ones that have one, and otherwise the firms keep the order they came in.
+   */
+  const bucket = (f: Firm) => {
+    if (!shaded(f)) return 0;
+    const st = statusNow(f);
+    const colour = st === 7 || st === 8 ? 50 : st <= 1 ? 30 : st === wantStatus ? 1 : st === 2 || st === 3 ? 2 : 10 + st;
+    return colour + (f.followupTo ? 0 : 0.5);
+  };
   /**
    * Send deal: the tokens sit together by colour (Jonathan, Nov 25, 2026: "as they change color they'll organize themselves by color",
    * as Follow ups does): not sent yet first, then sent, followed up, taking a look, interested, intro made, term sheet, and the
