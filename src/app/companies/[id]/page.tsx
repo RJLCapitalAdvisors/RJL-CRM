@@ -103,7 +103,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
             <div className="card">
               <div className="border-b border-line px-4 py-3 text-sm font-semibold">Role and investor criteria</div>
               <div className="px-4 py-2">
-                {!canEdit && <div className="mb-2 rounded-md bg-cream px-3 py-2 text-xs text-ink-soft">Changes you save here go to Jonathan for approval before they take effect.</div>}
+                {!canEdit && <div className="mb-2 rounded-md bg-cream px-3 py-2 text-xs text-ink-soft">Changes you save here go to Jonathan or Aviel for approval before they take effect.</div>}
                 <CriteriaForm criteria={company.criteria} roles={roles} action={updateCriteria} />
               </div>
             </div>
@@ -111,7 +111,7 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
             <div className="card">
               <div className="border-b border-line px-4 py-3 text-sm font-semibold">{roles.includes("Sponsor") ? "Role and sponsor focus" : "Role and focus"}</div>
               <div className="px-4 py-2">
-                {!canEdit && <div className="mb-2 rounded-md bg-cream px-3 py-2 text-xs text-ink-soft">Changes you save here go to Jonathan for approval before they take effect.</div>}
+                {!canEdit && <div className="mb-2 rounded-md bg-cream px-3 py-2 text-xs text-ink-soft">Changes you save here go to Jonathan or Aviel for approval before they take effect.</div>}
                 <SponsorFocusForm criteria={company.criteria} roles={roles} action={updateCriteria} />
               </div>
             </div>

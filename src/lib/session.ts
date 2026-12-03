@@ -38,6 +38,18 @@ export async function verifySession(cookie: string | undefined, secret = process
   }
 }
 
-/** People allowed to change investor criteria (approve proposals, edit criteria on company pages). */
-export const CRITERIA_ADMINS = (process.env.CRITERIA_ADMINS ?? "jonathan@rjlcapadvisors.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
+/**
+ * People whose changes to the CRM's data take effect at once and who approve everyone else's: investor criteria, roles, asset
+ * classes and markets on a company, and everything under Data updates (criteria corrections, departures, deals marked lost,
+ * duplicate tickets). Jonathan, and Aviel since Dec 3, 2026 ("I trust Aviel's judgement on everything pertaining to the CRM.
+ * Could we allow him to make edits without me approving from now on?"). The CRM itself still never writes these without a person.
+ */
+export const CRITERIA_ADMINS = (process.env.CRITERIA_ADMINS ?? "jonathan@rjlcapadvisors.com,aviel@rjlcapadvisors.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
+/**
+ * People who decide who opens the CRM (Settings > Users on each side: adding and removing people, invitations, which side a person
+ * opens, whose mailbox is read). Jonathan only: this was one list with the one above until Dec 3, 2026, and approving data is not
+ * handing out access.
+ */
+export const USER_ADMINS = (process.env.USER_ADMINS ?? "jonathan@rjlcapadvisors.com").toLowerCase().split(/[,\s]+/).filter(Boolean);
+export const canManageUsers = (email: string | null | undefined) => Boolean(email && USER_ADMINS.includes(email.toLowerCase()));
 export const canEditCriteria = (email: string | null | undefined) => Boolean(email && CRITERIA_ADMINS.includes(email.toLowerCase()));

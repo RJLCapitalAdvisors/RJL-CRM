@@ -13,7 +13,7 @@ export default async function AqSettingsPage() {
     <>
       <PageHeader title="Settings" subtitle="Who uses RJL Acquisitions. Their @rjlcapadvisors.com mailbox is read into this side, not into RJL Capital Advisors." />
       <div className="mx-auto max-w-5xl space-y-4 px-8 py-6">
-        <UsersCard users={users} workspace="AQ" canEdit={Boolean(me?.canEditCriteria)} meId={me?.id} />
+        <UsersCard users={users} workspace="AQ" canEdit={Boolean(me?.canManageUsers)} meId={me?.id} />
       </div>
     </>
   );

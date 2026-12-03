@@ -72,7 +72,7 @@ export default async function SettingsPage() {
           </div>
           <OnboardingChecklist steps={YOUR_STEPS} storageKey={`rjl-onboarding:${me?.email ?? "anon"}`} />
         </div>
-        {me?.canEditCriteria && (
+        {me?.canManageUsers && (
           <div id="onboarding-admin" className="card">
             <div className="flex items-center justify-between border-b border-line bg-cream px-5 py-3">
               <div className="font-semibold">Bringing someone new on: what Jonathan does</div>
@@ -82,7 +82,7 @@ export default async function SettingsPage() {
           </div>
         )}
 
-        {me?.canEditCriteria && (
+        {me?.canManageUsers && (
           <div id="access" className="card px-5 py-4 text-sm">
             <span className="font-semibold">Users.</span> Who opens the CRM, invitations and access live under{" "}
             <Link href="/settings/users" className="font-medium text-sky-700 hover:underline">

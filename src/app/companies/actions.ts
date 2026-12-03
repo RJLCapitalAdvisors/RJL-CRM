@@ -163,7 +163,7 @@ export async function setCompanyRoles(id: string, roles: string[]) {
   return { proposed: false };
 }
 
-/** Deal locations from the list row (Jonathan, Sep 24, 2026): the criteria's free text plus the region tags it maps to. Sponsors: written directly. Investors: Jonathan writes, everyone else proposes. */
+/** Deal locations from the list row (Jonathan, Sep 24, 2026): the criteria's free text plus the region tags it maps to. Sponsors: written directly. Investors: Jonathan and Aviel write, everyone else proposes. */
 export async function setCompanyGeography(id: string, text: string) {
   const notes = text.trim() || null;
   const co = await prisma.company.findUnique({ where: { id }, select: { roles: true } });

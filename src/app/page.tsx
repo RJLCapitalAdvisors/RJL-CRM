@@ -74,7 +74,7 @@ function Window({ title, count, children, empty, slot }: { title: string; count:
 /** A Data updates button for a teammate who is not Jonathan: greyed, with the reason on hover. */
 function Locked({ children }: { children: ReactNode }) {
   return (
-    <button type="button" disabled className="btn-grey act cursor-not-allowed opacity-50" title="Only Jonathan can approve this. If it has been sitting here, remind him.">
+    <button type="button" disabled className="btn-grey act cursor-not-allowed opacity-50" title="Only Jonathan or Aviel can approve this. If it has been sitting here, remind one of them.">
       {children}
     </button>
   );
@@ -317,7 +317,7 @@ export default async function Dashboard() {
           </Window>
         )}
         {showData && (
-          <Window slot={stacked ? "fill" : undefined} title={showCriteria ? "Data updates" : "Data updates · waiting on Jonathan"} count={dataCount} empty="Nothing to approve. Criteria corrections from investor emails, notes, calls or teammates, people who left their firm, and deals that went quiet land here.">
+          <Window slot={stacked ? "fill" : undefined} title={showCriteria ? "Data updates" : "Data updates · waiting on Jonathan or Aviel"} count={dataCount} empty="Nothing to approve. Criteria corrections from investor emails, notes, calls or teammates, people who left their firm, and deals that went quiet land here.">
             {dupes.length > 0 && (
               <div className="border-b border-line bg-cream-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
                 Possible duplicates ({dupes.length}) · one deal, one ticket

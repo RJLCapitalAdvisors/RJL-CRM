@@ -4,7 +4,7 @@ import type { InviteResult } from "@/components/invite-button";
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireCriteriaAdmin } from "@/lib/current-user";
+import { requireUsersAdmin } from "@/lib/current-user";
 import { domainAllowed, isCaMailbox, mailReadsFor, parseWorkspaces, workspacesByDomain, type Workspace } from "@/lib/access";
 import { mailConfigured, sendEmail } from "@/lib/mailer";
 
@@ -20,7 +20,7 @@ const grantsFor = (email: string | null, israelEmail: string | null): Workspace[
 
 /** Active on or off, and (on the RJL CA page) the Israel-side address a person also uses. */
 export async function updateUserAccessAction(userId: string, fd: FormData) {
-  await requireCriteriaAdmin();
+  await requireUsersAdmin();
   const cur = await prisma.user.findUnique({ where: { id: userId } });
   if (!cur) return;
   const israelEmail = fd.has("israelEmail") ? (s(fd, "israelEmail")?.toLowerCase() ?? null) : cur.israelEmail;
@@ -34,7 +34,7 @@ export async function updateUserAccessAction(userId: string, fd: FormData) {
  * With "Send an invite" ticked, they get an email with the sign-in link for each business they were given.
  */
 export async function addUserAction(fd: FormData) {
-  const me = await requireCriteriaAdmin();
+  const me = await requireUsersAdmin();
   const email = s(fd, "email")?.toLowerCase();
   const name = s(fd, "name") ?? email?.split("@")[0] ?? "";
   if (!email) return;
@@ -61,7 +61,7 @@ export async function addUserAction(fd: FormData) {
  */
 export async function setMailReadAction(userId: string, side: Workspace, on: boolean): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
-    const me = await requireCriteriaAdmin();
+    const me = await requireUsersAdmin();
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, israelEmail: true, workspaces: true, mailReads: true } });
     if (!u) return { ok: false, reason: "User not found." };
     if ((side === "CA" || side === "AQ") && !isCaMailbox(u.email)) return { ok: false, reason: "Only an @rjlcapadvisors.com mailbox can be read here." };
@@ -82,7 +82,7 @@ export async function setMailReadAction(userId: string, side: Workspace, on: boo
 /** Send (or send again) the invite for one business. */
 export async function sendInviteAction(userId: string, workspace: Workspace): Promise<InviteResult> {
   try {
-    const me = await requireCriteriaAdmin();
+    const me = await requireUsersAdmin();
     const to = await sendInvite(userId, [workspace], me.name);
     refresh();
     return { ok: true, to };
@@ -138,7 +138,7 @@ ${blocks}${both}${outlook}
  */
 export async function removeUserAction(userId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
   try {
-    const me = await requireCriteriaAdmin();
+    const me = await requireUsersAdmin();
     if (me.id === userId) return { ok: false, reason: "You cannot remove yourself." };
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, israelEmail: true } });
     if (!u) return { ok: false, reason: "User not found." };

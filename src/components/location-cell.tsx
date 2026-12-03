@@ -23,7 +23,7 @@ export function LocationCell({ companyId, text }: { companyId: string; text: str
     saved.current = next;
     start(async () => {
       const res = await setCompanyGeography(companyId, next);
-      setNote(res.proposed ? "sent to Jonathan" : "saved");
+      setNote(res.proposed ? "sent for approval" : "saved");
       setTimeout(() => setNote(null), 2000);
     });
   };

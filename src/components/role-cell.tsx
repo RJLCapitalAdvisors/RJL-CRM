@@ -5,7 +5,7 @@ import { ROLES } from "@/lib/taxonomy";
 import { RoleChips } from "./ui";
 import { setCompanyRoles } from "@/app/companies/actions";
 
-/** Roles in a list row: click to tick, saves once when the list closes (or queues a proposal for Jonathan if you are not him). */
+/** Roles in a list row: click to tick, saves once when the list closes (or queues it for approval if you are not Jonathan or Aviel). */
 export function RoleCell({ companyId, roles }: { companyId: string; roles: string }) {
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState<string[]>(() => JSON.parse(roles || "[]"));
@@ -21,7 +21,7 @@ export function RoleCell({ companyId, roles }: { companyId: string; roles: strin
     saved.current = sel;
     start(async () => {
       const res = await setCompanyRoles(companyId, sel);
-      setNote(res.proposed ? "sent to Jonathan" : "saved");
+      setNote(res.proposed ? "sent for approval" : "saved");
       setTimeout(() => setNote(null), 2000);
     });
   };

@@ -23,7 +23,7 @@ export function AssetCell({ companyId, assetClasses }: { companyId: string; asse
     saved.current = sel;
     start(async () => {
       const res = await setCompanyAssetClasses(companyId, sel);
-      setNote(res.proposed ? "sent to Jonathan" : "saved");
+      setNote(res.proposed ? "sent for approval" : "saved");
       setTimeout(() => setNote(null), 2000);
     });
   };
