@@ -64,3 +64,11 @@ test("a colleague asked off our emails is found and matched to the firm's contac
   // a first name two different people share is not enough to pick one
   assert.deepEqual(contactsNamed(["Dana"], [...firm, { id: "x", firstName: "Dana", lastName: "Other", email: "dother@example.com" }]), []);
 });
+
+test("a reach out's follow-up has its own template kind, apart from the reach-out email's, one per audience", async () => {
+  const { outreachFollowupKind, outreachTemplateKind, OUTREACH_FOLLOWUP_KINDS } = await import("../src/lib/outreach");
+  assert.equal(outreachFollowupKind("investor"), "OUTREACH_FOLLOWUP");
+  assert.equal(outreachFollowupKind("sponsor"), "OUTREACH_SPONSOR_FOLLOWUP");
+  // the Send page lists templates by the reach-out kind exactly, so a follow-up template never shows up as a first email
+  for (const k of OUTREACH_FOLLOWUP_KINDS) assert.ok(k !== outreachTemplateKind("investor") && k !== outreachTemplateKind("sponsor"));
+});

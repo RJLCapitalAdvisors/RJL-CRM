@@ -141,8 +141,17 @@ export async function previewFollowupEmail(dealId: string, round = 1) {
   const { signatureFor } = await import("@/lib/followup");
   const me = await currentUser();
   const signature = me ? await signatureFor(me.email).catch(() => "") : "";
-  const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { name: true, propertyName: true } });
+  const deal = await prisma.deal.findUnique({ where: { id: dealId } });
   const first = await prisma.dealLaunch.findFirst({ where: { dealId, kind: "SEND", status: { in: ["SENT", "BOUNCED"] } }, orderBy: { createdAt: "asc" }, select: { subject: true } });
+  // a reach out's first follow-up starts from its own template when there is one (outreach.ts, Dec 7, 2026); the subject stays the reply's
+  if (deal && round === 1) {
+    const { isOutreach, outreachAudience, outreachFollowupTemplate } = await import("@/lib/outreach");
+    const tpl = isOutreach(deal) ? await outreachFollowupTemplate(outreachAudience(deal.details)).catch(() => null) : null;
+    if (tpl) {
+      const r = await renderDealEmail({ templateId: tpl.id, deal: deal as unknown as Record<string, unknown>, contact: { firstName: FIRST_NAME_MARKER, lastName: "", email: "", id: "" }, company: null, openingLine: "hope you are well.", bodyOverride: null, senderName: me?.name ?? "RJL Capital Advisors", mailbox: me?.email ?? "jonathan@rjlcapadvisors.com" });
+      return { subject: first ? `RE: ${first.subject}` : `RE: ${deal.name}`, html: r.html };
+    }
+  }
   const F = "font-family:Calibri,Arial,sans-serif;font-size:11pt;";
   const line = round > 1
     ? `Hi ${FIRST_NAME_MARKER} - following up one last time on ${deal?.propertyName ?? "the below"}. If it is not a fit for you right now, no problem at all; a quick note either way would be appreciated so I can close the loop with the sponsor.`

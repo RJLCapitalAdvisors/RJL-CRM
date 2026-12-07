@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * itself is there to edit, with tokens as light blue chips. New template opens a blank one.
  */
 export default async function TemplatesPage() {
-  const templates = await prisma.emailTemplate.findMany({ where: { workspace: "CA", kind: { in: ["DEAL", "OUTREACH", "OUTREACH_SPONSOR"] }, NOT: { name: { startsWith: "(archived)" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true, createdAt: true, updatedAt: true, _count: { select: { campaigns: true } } } });
+  const templates = await prisma.emailTemplate.findMany({ where: { workspace: "CA", kind: { in: ["DEAL", "OUTREACH", "OUTREACH_SPONSOR", "OUTREACH_FOLLOWUP", "OUTREACH_SPONSOR_FOLLOWUP"] }, NOT: { name: { startsWith: "(archived)" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true, createdAt: true, updatedAt: true, _count: { select: { campaigns: true } } } });
   return (
     <>
       <PageHeader
@@ -50,6 +50,8 @@ export default async function TemplatesPage() {
                       </Link>
                       {t.kind === "OUTREACH" && <span className="ml-2 text-xs text-muted">Reach out (Investor search)</span>}
                       {t.kind === "OUTREACH_SPONSOR" && <span className="ml-2 text-xs text-muted">Reach out (Sponsor search)</span>}
+                      {t.kind === "OUTREACH_FOLLOWUP" && <span className="ml-2 text-xs text-muted">Reach out follow-up (Investor search); a reply, so the subject is not used</span>}
+                      {t.kind === "OUTREACH_SPONSOR_FOLLOWUP" && <span className="ml-2 text-xs text-muted">Reach out follow-up (Sponsor search); a reply, so the subject is not used</span>}
                     </td>
                     <td className="text-right text-muted">{t._count.campaigns || ""}</td>
                     <td className="whitespace-nowrap text-muted">{fmtDate(t.createdAt)}</td>

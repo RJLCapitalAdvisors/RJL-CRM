@@ -162,6 +162,18 @@ export const OUTREACH_TEMPLATE_KIND = "OUTREACH";
 export const OUTREACH_SPONSOR_TEMPLATE_KIND = "OUTREACH_SPONSOR";
 export const outreachTemplateKind = (audience: Audience) => (audience === "sponsor" ? OUTREACH_SPONSOR_TEMPLATE_KIND : OUTREACH_TEMPLATE_KIND);
 
+/**
+ * The first follow-up on a reach out starts from a template too (Jonathan, Dec 7, 2026: "make the message I sent, and the one I
+ * followed up with, the standard message"): kind OUTREACH_FOLLOWUP for investors, OUTREACH_SPONSOR_FOLLOWUP for sponsors, edited
+ * under Templates like the reach-out email itself. Its subject is not used: a follow-up is a reply on the reach-out email. With
+ * no such template on file the follow-up starts from the deal follow-up line, as before.
+ */
+export const outreachFollowupKind = (audience: Audience) => `${outreachTemplateKind(audience)}_FOLLOWUP`;
+export const OUTREACH_FOLLOWUP_KINDS = [outreachFollowupKind("investor"), outreachFollowupKind("sponsor")];
+export async function outreachFollowupTemplate(audience: Audience): Promise<{ id: string } | null> {
+  return prisma.emailTemplate.findFirst({ where: { kind: outreachFollowupKind(audience), workspace: "CA", NOT: { name: { startsWith: "(archived)" } } }, orderBy: { name: "asc" }, select: { id: true } });
+}
+
 const SEED: Record<Audience, { name: string; subject: string; body: string[] }> = {
   investor: {
     name: "Reach out (brochure)",
