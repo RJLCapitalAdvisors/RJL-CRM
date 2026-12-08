@@ -1022,12 +1022,13 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                               {nameSaved[p.id] && <span className="text-[11px] text-emerald-700">saved</span>}
                               {p.title && <span className="text-xs text-muted">{p.title}</span>}
                               {/* the email opens a Google search of the address in a new tab, to find the person's name (Jonathan, Oct 29, 2026) */}
-                              <a href={`https://www.google.com/search?q=${encodeURIComponent(p.email)}`} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline" title="Search Google for this email address">{p.email}</a>
+                              {/* the links in a row are out of the Tab order, so Tab goes from one first name to the next (Jonathan, Dec 8, 2026); they still click */}
+                              <a tabIndex={-1} href={`https://www.google.com/search?q=${encodeURIComponent(p.email)}`} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline" title="Search Google for this email address">{p.email}</a>
                               {p.phone && <span className="text-xs text-muted">{p.phone}</span>}
                               {p.linkedin ? (
-                                <a href={p.linkedin} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline">LinkedIn</a>
+                                <a tabIndex={-1} href={p.linkedin} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline">LinkedIn</a>
                               ) : (
-                                <a href={`https://www.linkedin.com/search/results/people/?keywords=${q}`} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline" title="Search LinkedIn for this person">look up</a>
+                                <a tabIndex={-1} href={`https://www.linkedin.com/search/results/people/?keywords=${q}`} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline" title="Search LinkedIn for this person">look up</a>
                               )}
                               {when(p.lastActivityAt) && <span className="text-[11px] text-muted">last touch {when(p.lastActivityAt)}</span>}
                               {(p.bounced || (results[f.rowId]?.bounced ?? []).includes(p.email.toLowerCase())) && <span className="text-xs text-red-700">bounced</span>}
