@@ -11,7 +11,7 @@ import { SendClient, type Firm, type SendState } from "./send-client";
 import { SendToOne } from "../send-to-one";
 import { after } from "next/server";
 import { launchStatus, pumpLaunches } from "@/lib/launch-queue";
-import { brochureInfo, BROCHURE_KEY, ensureOutreachTemplate, isOutreach, outreachAudience, reachBase, syncOutreachReplies } from "@/lib/outreach";
+import { brochureInfo, BROCHURE_KEY, ensureOutreachTemplate, isOutreach, outreachAudience, reachBase, reachRotation, syncOutreachReplies, type Rotation } from "@/lib/outreach";
 import { BrochureCard } from "@/components/brochure-card";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -74,6 +74,9 @@ export default async function SendDealPage({ params }: { params: Promise<{ id: s
   // people who left these firms lately, with the colleague their notice named: the replacement is ticked in their place (Oct 27, 2026)
   const { recentDepartures } = await import("@/lib/departures");
   const departures = await recentDepartures([...new Set(deal.investors.map((r) => r.contact.companyId).filter((x): x is string => Boolean(x)))]).catch(() => new Map());
+  // an investor reach out: a firm with no criteria that stayed quiet on an earlier one gets the next person there (reach-rotation.ts, Dec 8, 2026)
+  const rotation = outreach && audience === "investor" ? await reachRotation(deal.investors.map((r) => r.contact.companyId).filter((x): x is string => Boolean(x)), deal.createdAt).catch(() => new Map<string, Rotation>()) : new Map<string, Rotation>();
+  const turn = (companyId: string | null) => (companyId ? rotation.get(companyId) ?? null : null);
   const firms: Firm[] = deal.investors.map((r) => ({
     rowId: r.id,
     status: r.status,
@@ -88,7 +91,9 @@ export default async function SendDealPage({ params }: { params: Promise<{ id: s
     extraContactIds: r.extraContactIds ? (JSON.parse(r.extraContactIds) as string[]) : [],
     // who we usually write to at this firm (from the email log); falls back to the report's contact
     // a reach out goes to one person per firm by default (Jonathan, Oct 28, 2026): the best-ranked of the usual recipients
-    defaultContactIds: (r.contact.companyId && defaults.get(r.contact.companyId)?.length ? defaults.get(r.contact.companyId)! : [r.contactId]).slice(0, outreach ? 1 : undefined),
+    defaultContactIds: turn(r.contact.companyId) ? [turn(r.contact.companyId)!.contactId] : (r.contact.companyId && defaults.get(r.contact.companyId)?.length ? defaults.get(r.contact.companyId)! : [r.contactId]).slice(0, outreach ? 1 : undefined),
+    // the rotation's turn at this firm: who was written to before without an answer (shown beside the person in "Who is receiving this?")
+    rotated: turn(r.contact.companyId) ? { contactId: turn(r.contact.companyId)!.contactId, quiet: turn(r.contact.companyId)!.quiet } : null,
     openingLine: r.openingLine,
     bodyOverride: r.bodyOverride,
     draftOpen: Boolean(r.sendDraftId),

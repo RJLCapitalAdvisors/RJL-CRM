@@ -18,7 +18,7 @@ import { autoGreet, autoTo as autoToFor, keepsSaved, touchedByHand } from "@/lib
 import type { LaunchStatus } from "@/lib/launch-queue";
 
 export type Person = { id: string; name: string; firstName?: string; lastName?: string | null; email: string; title: string | null; bounced?: boolean; unsubscribed?: boolean; phone?: string | null; linkedin?: string | null; lastActivityAt?: string | null };
-export type Firm = { rowId: string; status: number; company: string; domain: string | null; people: Person[]; primaryContactId: string; addressTo?: string[]; picks?: string[]; extraContactIds: string[]; defaultContactIds: string[]; openingLine: string | null; bodyOverride: string | null; draftOpen: boolean; followupTo?: string | null; sentOn?: string | null; sentEmail?: EmailRowData | null; followups?: number; departures?: { contactId: string; name: string; replacements: string[] }[]; unreached?: boolean };
+export type Firm = { rowId: string; status: number; company: string; domain: string | null; people: Person[]; primaryContactId: string; addressTo?: string[]; picks?: string[]; extraContactIds: string[]; defaultContactIds: string[]; rotated?: { contactId: string; quiet: { name: string; at: string }[] } | null; openingLine: string | null; bodyOverride: string | null; draftOpen: boolean; followupTo?: string | null; sentOn?: string | null; sentEmail?: EmailRowData | null; followups?: number; departures?: { contactId: string; name: string; replacements: string[] }[]; unreached?: boolean };
 export type DealFileLite = { key: string; name: string; size: number; url?: string | null };
 /** fields: each marked ticket field as it was last refreshed, so a later refresh can tell an edited paragraph (kept) from an untouched one (replaced). */
 type Draft = { subject: string; html: string; touched: boolean; fields?: Record<string, string> };
@@ -1031,6 +1031,12 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                                 <a tabIndex={-1} href={`https://www.linkedin.com/search/results/people/?keywords=${q}`} target="_blank" rel="noreferrer" className="text-xs text-sky-700 hover:underline" title="Search LinkedIn for this person">look up</a>
                               )}
                               {when(p.lastActivityAt) && <span className="text-[11px] text-muted">last touch {when(p.lastActivityAt)}</span>}
+                              {/* the rotation's turn (reach-rotation.ts, Dec 8, 2026): this person is next at a firm with no criteria that stayed quiet */}
+                              {f.rotated?.contactId === p.id && f.rotated.quiet.length > 0 && (
+                                <span className="text-[11px] text-violet-700" title="No criteria on file for this firm and no answer to an earlier reach out, so this reach out goes to the next person there. Tick someone else with the arrow on the firm's token if you prefer.">
+                                  {f.rotated.quiet.some((q) => q.name === p.name) ? "back to them" : "next in line"}: no answer from {f.rotated.quiet.slice(0, 2).map((q) => `${q.name} (${when(q.at)})`).join(", ")}{f.rotated.quiet.length > 2 ? ` and ${f.rotated.quiet.length - 2} more` : ""}
+                                </span>
+                              )}
                               {(p.bounced || (results[f.rowId]?.bounced ?? []).includes(p.email.toLowerCase())) && <span className="text-xs text-red-700">bounced</span>}
                               {p.unsubscribed && <span className="text-xs text-red-700" title="They asked off our emails; the CRM never writes to them again">unsubscribed</span>}
                             </div>

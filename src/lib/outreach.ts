@@ -4,6 +4,7 @@ import { bestContactForCompany } from "@/lib/engagement";
 import type { DealFile } from "@/lib/send-deal";
 import { stripDashes } from "@/lib/style";
 import { AWAITING_RESPONSE, mergeNote } from "@/lib/tracker";
+import { hasCriteria, nextReachContact } from "@/lib/reach-rotation";
 
 /**
  * Reach out (Jonathan, Oct 28, 2026): from Investor search, tick up to thirty LPs and send them the firm's brochure through the
@@ -44,15 +45,80 @@ export async function createOutreach(companyIds: string[], audience: Audience = 
   const name = `${NAME_PREFIX(audience)}${day}${sameDay ? ` (${sameDay + 1})` : ""}`;
   const deal = await prisma.deal.create({ data: { name, stage: OUTREACH_STAGE, ownerId, details: JSON.stringify({ outreach: true, audience }) } });
   let firms = 0;
+  // a firm with no criteria that stayed quiet on an earlier reach out gets the next person there (reach-rotation.ts, Dec 8, 2026)
+  const rotation = audience === "investor" ? await reachRotation(ids, deal.createdAt).catch(() => new Map<string, Rotation>()) : new Map<string, Rotation>();
   for (const cid of ids) {
     // the person starred (else ticked) on the company page is the firm's row; with nobody picked there, whoever we write to most (Jonathan, Dec 1, 2026)
     const chosen = await prisma.contact.findFirst({ where: { companyId: cid, dealSend: true, email: { not: null }, departedAt: null, unsubscribed: false }, orderBy: [{ dealAddress: "desc" }, { lastActivityAt: { sort: "desc", nulls: "last" } }], select: { id: true } });
-    const c = chosen ?? (await bestContactForCompany(cid));
+    const next = rotation.get(cid);
+    const c = chosen ?? (next ? { id: next.contactId } : await bestContactForCompany(cid));
     if (!c) continue;
     await prisma.dealInvestor.create({ data: { dealId: deal.id, contactId: c.id, status: 1 } }).catch(() => null);
     firms++;
   }
   return { id: deal.id, firms };
+}
+
+/** One firm's turn of the rotation: who the reach out goes to now, and who was written to before without an answer. */
+export type Rotation = { contactId: string; quiet: { name: string; at: string }[] };
+
+/**
+ * The next person at each firm that has no criteria on file and never answered an earlier investor reach out (the rule and its
+ * pure half are in reach-rotation.ts). Only firms that rotate are in the result; every other firm keeps the usual pick. `before`
+ * is when the reach out being built was created, so its own emails and later reach outs never move its picks.
+ */
+export async function reachRotation(companyIds: string[], before: Date): Promise<Map<string, Rotation>> {
+  const out = new Map<string, Rotation>();
+  const ids = [...new Set(companyIds)];
+  if (!ids.length) return out;
+  // these firms' rows still quiet on earlier investor reach outs
+  const rows = await prisma.dealInvestor.findMany({ where: { status: { in: AWAITING_RESPONSE }, contact: { companyId: { in: ids } }, deal: { ...audienceWhere("investor"), createdAt: { lt: before } } }, select: { id: true, contactId: true, updatedAt: true, contact: { select: { companyId: true } } } });
+  if (!rows.length) return out;
+  const cos = await prisma.company.findMany({
+    where: { id: { in: [...new Set(rows.map((r) => r.contact.companyId!))] } },
+    select: { id: true, criteria: true, contacts: { select: { id: true, firstName: true, lastName: true, email: true, unsubscribed: true, departedAt: true, bounceReason: true, dealSend: true, marketingContact: true, lastActivityAt: true, criteria: true }, orderBy: [{ marketingContact: "desc" }, { lastActivityAt: { sort: "desc", nulls: "last" } }, { createdAt: "asc" }] } },
+  });
+  const open = cos
+    .map((c) => ({ id: c.id, criteria: c.criteria, contacts: c.contacts, writable: c.contacts.filter((p) => p.email && !p.unsubscribed && !p.departedAt && !p.bounceReason) }))
+    .filter((c) => c.writable.length && !c.writable.some((p) => p.dealSend) && !hasCriteria(c.criteria) && !c.contacts.some((p) => hasCriteria(p.criteria)));
+  if (!open.length) return out;
+  const openIds = new Set(open.map((c) => c.id));
+  const quietRows = rows.filter((r) => openIds.has(r.contact.companyId!));
+  // who each quiet reach out actually went to, and when; a row with no email on record counts its own person
+  const launches = await prisma.dealLaunch.findMany({ where: { rowId: { in: quietRows.map((r) => r.id) }, status: { in: ["SENT", "BOUNCED"] } }, select: { rowId: true, toContactIds: true, sentAt: true, createdAt: true } });
+  const tried = new Map<string, Map<string, number>>();
+  const note = (cid: string, contactId: string, at: Date) => {
+    const m = tried.get(cid) ?? new Map<string, number>();
+    m.set(contactId, Math.max(m.get(contactId) ?? 0, at.getTime()));
+    tried.set(cid, m);
+  };
+  const rowCo = new Map(quietRows.map((r) => [r.id, r.contact.companyId!]));
+  const launched = new Set<string>();
+  for (const l of launches) {
+    launched.add(l.rowId);
+    let to: string[] = [];
+    try {
+      to = JSON.parse(l.toContactIds) as string[];
+    } catch {}
+    for (const id of to) note(rowCo.get(l.rowId)!, id, l.sentAt ?? l.createdAt);
+  }
+  for (const r of quietRows) if (!launched.has(r.id)) note(r.contact.companyId!, r.contactId, r.updatedAt);
+  // best first: the people we usually write to, then everyone else who can be written to
+  const { usualRecipientsMany } = await import("@/lib/send-deal");
+  const usual = await usualRecipientsMany(new Map(open.map((c) => [c.id, c.writable.map((p) => ({ id: p.id, email: p.email }))]))).catch(() => new Map<string, string[]>());
+  for (const c of open) {
+    const t = tried.get(c.id);
+    if (!t?.size) continue;
+    const order = [...(usual.get(c.id) ?? []), ...c.writable.map((p) => p.id)];
+    const contactId = nextReachContact(order, t);
+    if (!contactId) continue;
+    const quiet = [...t].sort((a, b) => b[1] - a[1]).map(([id, at]) => {
+      const p = c.contacts.find((x) => x.id === id);
+      return { name: p ? [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email || "someone" : "someone no longer on file", at: new Date(at).toISOString() };
+    });
+    out.set(c.id, { contactId, quiet });
+  }
+  return out;
 }
 
 export const audienceWhere = (audience: Audience) => ({ stage: OUTREACH_STAGE, details: audience === "sponsor" ? { contains: '"audience":"sponsor"' } : { not: { contains: '"audience":"sponsor"' } } });
