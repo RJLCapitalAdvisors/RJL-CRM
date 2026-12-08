@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { isSponsorSide } from "@/lib/report-guard";
 import { graph } from "@/lib/graph";
-import { ACTIVE_STAGES, isBlindIntro, isLegacyIntroTicket } from "@/lib/taxonomy";
+import { ACTIVE_STAGES, isBlindIntro, isLegacyIntroTicket, parseList } from "@/lib/taxonomy";
+import { inheritRoles } from "@/lib/roles";
 import { mergeNote, passReasonOnly } from "@/lib/tracker";
 import { loadReportRules } from "@/lib/report-rules";
 import { stripDashes } from "@/lib/style";
@@ -227,14 +228,14 @@ async function loopInColleagues(companyId: string, domain: string | null, sender
     if (!email || /@(rjlcapadvisors|rjlequities)\.com$/i.test(email)) continue;
     if (dom && !email.endsWith(`@${dom}`)) continue;
     if (!dom) continue;
-    const existing = await prisma.contact.findUnique({ where: { email }, select: { id: true, companyId: true } });
+    const existing = await prisma.contact.findUnique({ where: { email }, select: { id: true, companyId: true, roles: true } });
     if (existing) {
       if (existing.id !== senderContactId) out.push(existing.id);
-      if (!existing.companyId) await prisma.contact.update({ where: { id: existing.id }, data: { companyId } }).catch(() => null);
+      if (!existing.companyId) await prisma.contact.update({ where: { id: existing.id }, data: { companyId, roles: JSON.stringify(await inheritRoles(parseList(existing.roles), companyId)) } }).catch(() => null);
       continue;
     }
     const parts = (p.name ?? "").replace(/["']/g, "").split(/\s+/).filter(Boolean);
-    const created = await prisma.contact.create({ data: { email, firstName: parts[0] ?? null, lastName: parts.slice(1).join(" ") || null, companyId } }).catch(() => null);
+    const created = await prisma.contact.create({ data: { email, firstName: parts[0] ?? null, lastName: parts.slice(1).join(" ") || null, companyId, roles: JSON.stringify(await inheritRoles([], companyId)) } }).catch(() => null);
     if (created) out.push(created.id);
   }
   return out;

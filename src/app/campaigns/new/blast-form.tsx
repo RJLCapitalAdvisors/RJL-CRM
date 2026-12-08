@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { countSegmentAction, createBlastAction } from "../actions";
 import { BlastEditor, type BlastCopy } from "@/components/blast-editor";
+import { BLAST_AUDIENCES, type BlastAudience } from "@/lib/blast-audience";
 
 type Template = { id: string; name: string; subject: string; bodyHtml: string };
 
@@ -12,7 +13,7 @@ type Template = { id: string; name: string; subject: string; bodyHtml: string };
  */
 export function BlastForm({ templates, initialTemplateId, assetClasses, defaultFrom, me }: { templates: Template[]; initialTemplateId?: string; assetClasses: string[]; defaultFrom: string; me: string | null }) {
   const first = templates.find((t) => t.id === initialTemplateId) ?? templates[0];
-  const [audience, setAudience] = useState<"Investor" | "Sponsor" | "All">("Investor");
+  const [audience, setAudience] = useState<BlastAudience>("Investor");
   const [classes, setClasses] = useState<string[]>([]);
   const [templateId, setTemplateId] = useState(first?.id ?? "");
   const [copy, setCopy] = useState<BlastCopy>({ subject: first?.subject ?? "", bodyHtml: first?.bodyHtml ?? "" });
@@ -22,7 +23,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
     const d = new Date(Date.now() + 86_400_000);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T09:00`;
   });
-  const [followUps, setFollowUps] = useState(true);
+  const [followUps, setFollowUps] = useState(false); // off by default (Jonathan, Dec 8, 2026: "This isn't mail merge, this is an email blast")
   const [days, setDays] = useState("3, 7");
   const [count, setCount] = useState<{ total: number; sample: string[] } | null>(null);
   const [pending, start] = useTransition();
@@ -47,7 +48,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
     setTemplateId(id);
     if (t) setCopy({ subject: t.subject, bodyHtml: t.bodyHtml });
   };
-  const audienceLabel = audience === "All" ? "everyone" : audience === "Investor" ? "investors" : "sponsors";
+  const audienceLabel = audience === "All" ? "everyone" : BLAST_AUDIENCES.find((a) => a.key === audience)!.words;
   const submit = () => {
     setError(null);
     start(async () => {
@@ -57,14 +58,14 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
   };
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
+    <div className="grid gap-4 xl:grid-cols-[290px_minmax(0,1fr)]">
       <div className="space-y-4">
         <div className="card p-4">
           <div className="mb-2 text-sm font-semibold">Who gets it</div>
           <div className="flex flex-wrap gap-2">
-            {(["Investor", "Sponsor", "All"] as const).map((a) => (
-              <button key={a} type="button" onClick={() => setAudience(a)} className={`rounded-full border px-3 py-1 text-sm ${audience === a ? "border-ink bg-ink text-white" : "border-line bg-paper hover:bg-cream"}`}>
-                {a === "Investor" ? "Investors" : a === "Sponsor" ? "Sponsors" : "Everyone"}
+            {BLAST_AUDIENCES.map((a) => (
+              <button key={a.key} type="button" onClick={() => setAudience(a.key)} title={a.key === "All" ? "Every contact, with a label or without" : a.key === "Both" ? "Everyone labelled Sponsor or Investor, by their own label or their firm's" : `Everyone labelled ${a.key}, by their own label or their firm's`} className={`rounded-full border px-3 py-1 text-sm ${audience === a.key ? "border-ink bg-ink text-white" : "border-line bg-paper hover:bg-cream"}`}>
+                {a.label}
               </button>
             ))}
           </div>
@@ -132,7 +133,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
           <div className="mt-1 text-xs text-muted">Stops the moment they reply or unsubscribe.</div>
         </div>
 
-        <div className="card p-4 text-xs text-muted">Sent through Resend on the company domain, so your own mailbox never sends bulk mail. Replies come to your inbox. Every email carries a one-click unsubscribe.</div>
+        <div className="card p-4 text-xs text-muted">Sent the way Mailchimp and HubSpot send: through Resend on the company domain, not through your mailbox, so nothing lands in your Sent folder. Replies come to your inbox. Every email carries a one-click unsubscribe; bounces and unsubscribes come off the list by themselves.</div>
         {error && <div className="text-sm text-red-700">{error}</div>}
         <button type="button" className="btn-primary w-full justify-center py-3" disabled={pending || !templateId || !count?.total} onClick={submit}>
           {pending ? "Creating…" : when === "later" ? `Schedule for ${count?.total.toLocaleString() ?? ""} people` : `Create draft for ${count?.total.toLocaleString() ?? ""} people`}

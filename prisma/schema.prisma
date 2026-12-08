@@ -354,6 +354,19 @@ model EmailTemplate {
   campaigns Campaign[]
 }
 
+/// A picture used in an email blast (the designer's Image module). Served to mail clients at /api/email-image/<id>, without sign-in.
+model EmailImage {
+  id        String   @id @default(cuid())
+  name      String
+  type      String
+  bytes     Bytes
+  size      Int
+  width     Int?
+  height    Int?
+  by        String?
+  createdAt DateTime @default(now())
+}
+
 model Campaign {
   id         String   @id @default(cuid())
   name       String

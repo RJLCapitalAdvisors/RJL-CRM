@@ -11,6 +11,7 @@ import { cleanAqProposal, resolvePendingImport, runAqImport, waitingOnShawn, typ
 import { importInstructionsText, updateImportInstructions } from "@/lib/aq-import-instructions";
 import { IL_ROLES, ilFullName } from "@/lib/israel";
 import { ROLES as CA_ROLES } from "@/lib/taxonomy";
+import { inheritRoles } from "@/lib/roles";
 import { appendDataRule, loadDataRules } from "@/lib/data-rules";
 import { stripDashes } from "@/lib/style";
 
@@ -449,10 +450,10 @@ export async function runImport(ws: Workspace, p: Proposal): Promise<ImportResul
       const companyId = c.company ? companyIds.get(norm(c.company)) ?? (await prisma.ilCompany.findFirst({ where: { name: { equals: c.company, mode: ci } }, select: { id: true } }))?.id ?? null : null;
       const found = (c.email ? await prisma.ilContact.findFirst({ where: { email: { equals: c.email, mode: ci } } }) : null) ?? (c.firstName || c.lastName ? await prisma.ilContact.findFirst({ where: { firstName: { equals: c.firstName ?? "", mode: ci }, lastName: { equals: c.lastName ?? "", mode: ci }, ...(companyId ? { companyId } : {}) } }) : null);
       if (found) {
-        await prisma.ilContact.update({ where: { id: found.id }, data: { email: found.email ?? c.email, phone: found.phone ?? c.phone, companyId: found.companyId ?? companyId, roles: c.roles?.length ? toJsonList([...parseJsonList(found.roles), ...c.roles]) : undefined, notes: found.notes ?? c.notes } });
+        await prisma.ilContact.update({ where: { id: found.id }, data: { email: found.email ?? c.email, phone: found.phone ?? c.phone, companyId: found.companyId ?? companyId, roles: toJsonList(await inheritRoles([...parseJsonList(found.roles), ...(c.roles ?? [])], found.companyId ?? companyId)), notes: found.notes ?? c.notes } });
         result.matched.contacts++;
       } else {
-        const made = await prisma.ilContact.create({ data: { firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone, companyId, roles: toJsonList(c.roles ?? []), notes: c.notes } });
+        const made = await prisma.ilContact.create({ data: { firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone, companyId, roles: toJsonList(await inheritRoles(c.roles ?? [], companyId)), notes: c.notes } });
         result.created.contacts++;
         link(ilFullName(made) || c.email || "Contact", `/israel/contacts/${made.id}`);
       }

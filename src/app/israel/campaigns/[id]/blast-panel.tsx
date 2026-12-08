@@ -44,7 +44,7 @@ export function IlBlastPanel({ id, copy: c0, status, stats, from, me, configured
         </span>
         {!configured && <div className="w-full text-xs text-amber-700">Email sending is not configured (RESEND_API_KEY and MAIL_FROM).</div>}
       </div>
-      <BlastEditor copy={copy} onChange={setCopy} onSave={draft ? (c) => saveIlBlastCopyAction(id, c) : undefined} me={me} from={from} sendTo={<span>{stats.total} people on this blast</span>} />
+      <BlastEditor designer={false} copy={copy} onChange={setCopy} onSave={draft ? (c) => saveIlBlastCopyAction(id, c) : undefined} me={me} from={from} sendTo={<span>{stats.total} people on this blast</span>} />
     </div>
   );
 }

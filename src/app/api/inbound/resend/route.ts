@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (!verifySvix(raw, req.headers, secret)) return new Response("Bad signature", { status: 401 });
 
-  const event = JSON.parse(raw) as { type: string; data: { email_id: string; from: string; to: string[]; subject: string; attachments?: { filename?: string }[]; bounce?: { message?: string } } };
+  const event = JSON.parse(raw) as { type: string; data: { email_id: string; from: string; to: string[]; subject: string; attachments?: { filename?: string }[]; bounce?: { message?: string; type?: string; subType?: string } } };
   // delivery events on blasts: opened / bounced / complained, matched by the provider id we stored when sending
   if (event.type !== "email.received") {
     const { prisma } = await import("@/lib/db");
@@ -58,10 +58,11 @@ export async function POST(req: Request) {
       if (event.type === "email.opened" && ["SENT"].includes(rec.status)) await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "OPENED", openedAt: new Date() } });
       else if (event.type === "email.clicked" && ["SENT", "OPENED"].includes(rec.status)) await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "CLICKED", openedAt: new Date() } });
       else if (event.type === "email.bounced") {
-        await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "BOUNCED", nextFollowUpAt: null, error: "bounced" } });
-        await prisma.contact.update({ where: { id: rec.contactId }, data: { bounceReason: "hard bounce (Resend)" } }).catch(() => null);
-        const { proposeContactRemoval } = await import("@/lib/departures");
-        await proposeContactRemoval(rec.contactId, `Email blast bounced: ${String(event.data?.bounce?.message ?? event.data?.to ?? "address rejected")}`, rid ?? null).catch(() => null);
+        // a dead address removes the contact at once, no approval (Jonathan, Dec 8, 2026); a full mailbox or a server that is down does not
+        const { passingBounce, removeBouncedContact } = await import("@/lib/departures");
+        const passing = passingBounce(event.data?.bounce);
+        await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "BOUNCED", nextFollowUpAt: null, error: passing ? "bounced for now (mailbox full or server down)" : "bounced: address is dead, contact removed" } });
+        if (!passing) await removeBouncedContact(rec.contactId, String(event.data?.bounce?.message ?? event.data?.to ?? "address rejected"), rid ?? null).catch(() => null);
       } else if (event.type === "email.complained") {
         await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "UNSUBSCRIBED", nextFollowUpAt: null } });
         await prisma.contact.update({ where: { id: rec.contactId }, data: { unsubscribed: true } }).catch(() => null);

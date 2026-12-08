@@ -6,6 +6,8 @@ import { TemplateWindow } from "@/components/template-windows";
 import { caTokens, ilTokens } from "@/lib/template-tokens";
 import { loadChecklist } from "@/lib/required-items";
 import { deleteTemplateInline, duplicateTemplate } from "../actions";
+import { BlastTemplateEditor } from "./blast-template";
+import { currentUser } from "@/lib/current-user";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,6 +24,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   if (!t) notFound();
   if (t.workspace === "IL") redirect(`/israel/templates/${t.id}`); // the Israel side has its own page; the two never show each other's
   const il = false;
+  const me = t.kind === "BLAST" ? await currentUser() : null;
   const tokens = il ? ilTokens((["projects", "apartments", "houses"].includes(t.kind) ? t.kind : "apartments") as "projects" | "apartments" | "houses") : caTokens();
   const back = il ? `/israel/templates?kind=${t.kind}` : t.kind === "BLAST" ? "/campaigns/new" : "/templates";
   return (
@@ -52,8 +55,12 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
           </>
         }
       />
-      <div className="mx-auto max-w-4xl px-8 py-6">
-        <TemplateWindow t={{ id: t.id, name: t.name, kind: t.kind, subject: t.subject, bodyHtml: t.bodyHtml }} tokens={tokens} tall />
+      <div className={t.kind === "BLAST" ? "px-8 py-6" : "mx-auto max-w-4xl px-8 py-6"}>
+        {t.kind === "BLAST" ? (
+          <BlastTemplateEditor t={{ id: t.id, name: t.name, subject: t.subject, bodyHtml: t.bodyHtml }} me={me?.email ?? null} from={me ? `${me.name} (${me.email})` : process.env.MAIL_FROM ?? "RJL Capital Advisors"} />
+        ) : (
+          <TemplateWindow t={{ id: t.id, name: t.name, kind: t.kind, subject: t.subject, bodyHtml: t.bodyHtml }} tokens={tokens} tall />
+        )}
         {t.campaigns.length > 0 && (
           <div className="mt-8">
             <h2 className="mb-2 font-semibold">Recent sends using this template</h2>

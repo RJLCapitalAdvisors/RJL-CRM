@@ -270,7 +270,7 @@ const meAsReader = (me: { name: string; email: string } | null) => {
 /** The email merged for the signed-in person, so the editor can show it the way a reader will see it. */
 export async function previewCopyAction(copy: { subject: string; bodyHtml: string }): Promise<{ subject: string; html: string }> {
   const me = await currentUser();
-  const { subject, html } = renderForRecipient({ mode: "BLAST", subject: copy.subject, bodyHtml: copy.bodyHtml, fromName: me?.name ?? null, replyTo: me?.email ?? null, deal: null }, meAsReader(me));
+  const { subject, html } = renderForRecipient({ mode: "BLAST", subject: copy.subject, bodyHtml: copy.bodyHtml, fromName: me?.name ?? null, replyTo: me?.email ?? null, deal: null }, meAsReader(me), { keepRelative: true });
   return { subject, html };
 }
 

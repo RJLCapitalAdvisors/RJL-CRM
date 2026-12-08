@@ -12,18 +12,27 @@ import { logActivity } from "@/lib/activity";
  * a one-click unsubscribe, and anyone who has not replied gets the same email again after N days until they do.
  */
 
-export type Segment = { audience: "Investor" | "Sponsor" | "All"; assetClasses: string[] };
+import { audienceRoles, type BlastAudience } from "@/lib/blast-audience";
+export { BLAST_AUDIENCES, audienceRoles, type BlastAudience } from "@/lib/blast-audience";
+export type Segment = { audience: BlastAudience; assetClasses: string[] };
 export type SegmentRow = { id: string; email: string; name: string; company: string | null; companyId: string | null };
 
 const INTERNAL = /@(rjlcapadvisors|rjlequities)\.com$/i;
-const NO_PERSON = /^(noreply|no-reply|info|admin|office|contact|hello|support|marketing|invest|ir|deals|team|sales)@/i;
-const VALID = /^[^s@]+@[^s@]+.[a-z]{2,}$/i;
-const JUNK = /.(com|net|org).(com|net|org)$/i; // jon@x.com.com and the like
+const NO_PERSON = /^(noreply|no-reply|donotreply|do-not-reply|mailer-daemon|postmaster)@/i; // addresses nobody reads; a firm's info@ or ir@ is a contact like any other (every contact is included, Dec 8, 2026)
+const VALID = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+const JUNK = /\.(com|net|org)\.(com|net|org)$/i; // jon@x.com.com and the like
+/**
+ * May a blast go to this address? A real person's address at another firm. Until Dec 8, 2026 the two checks above had lost their
+ * backslashes ("[^s@]" for "[^\s@]"): any address with a letter s before the last dot was thrown out, which left two thirds of
+ * the list off every blast (8,928 of 13,635 people on the day it was found). tests/blasts.test.ts holds it now.
+ */
+export const blastAddressOk = (email: string) => { const e = email.trim().toLowerCase(); return VALID.test(e) && !JUNK.test(e) && !INTERNAL.test(e) && !NO_PERSON.test(e); };
 const anyOverlap = (have: string[], want: string[]) => !want.length || have.some((h) => want.includes(h) || /agnostic|all asset|any/i.test(h));
 
 /** Who a blast goes to. One row per person with an email; nobody unsubscribed, departed, bounced or internal. */
 export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
-  const roleFilter = seg.audience === "All" ? {} : { OR: [{ company: { roles: { contains: `"${seg.audience}"` } } }, { roles: { contains: `"${seg.audience}"` } }] };
+  const want = audienceRoles(seg.audience);
+  const roleFilter = want.length ? { OR: want.flatMap((role) => [{ company: { roles: { contains: `"${role}"` } } }, { roles: { contains: `"${role}"` } }]) } : {};
   const contacts = await prisma.contact.findMany({
     where: { email: { not: null }, unsubscribed: false, departedAt: null, bounceReason: null, ...roleFilter },
     select: { id: true, firstName: true, lastName: true, email: true, companyId: true, company: { select: { name: true, roles: true, criteria: { select: { assetClasses: true } } } } },
@@ -33,13 +42,13 @@ export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
   const out: SegmentRow[] = [];
   for (const c of contacts) {
     const email = c.email!.toLowerCase();
-    if (!VALID.test(email) || JUNK.test(email) || INTERNAL.test(email) || NO_PERSON.test(email) || seen.has(email)) continue;
+    if (!blastAddressOk(email) || seen.has(email)) continue;
     if (seg.assetClasses.length) {
       const roles = parseList(c.company?.roles);
       // asset classes live on the company criteria for investors and sponsors alike (sponsors get theirs from their website)
       const have = parseList(c.company?.criteria?.assetClasses);
       // no asset classes on file: keep investors (we may not know their mandate yet) but skip sponsors
-      if (!have.length && (seg.audience === "Sponsor" || (seg.audience === "All" && !roles.includes("Investor")))) continue;
+      if (!have.length && (seg.audience === "Sponsor" || ((seg.audience === "All" || seg.audience === "Both") && !roles.includes("Investor")))) continue;
       if (have.length && !anyOverlap(have, seg.assetClasses)) continue;
     }
     seen.add(email);
@@ -51,7 +60,7 @@ export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
 export const parseSegment = (s: string | null | undefined): Segment => {
   try {
     const j = JSON.parse(s ?? "{}") as Partial<Segment>;
-    return { audience: j.audience === "Investor" || j.audience === "Sponsor" ? j.audience : "All", assetClasses: Array.isArray(j.assetClasses) ? j.assetClasses : [] };
+    return { audience: j.audience === "Investor" || j.audience === "Sponsor" || j.audience === "Both" ? j.audience : "All", assetClasses: Array.isArray(j.assetClasses) ? j.assetClasses : [] };
   } catch {
     return { audience: "All", assetClasses: [] };
   }
@@ -70,7 +79,7 @@ export async function createBlast(input: { name: string; templateId: string; seg
       templateId: template.id,
       subject: input.copy?.subject?.trim() || template.subject,
       bodyHtml: input.copy?.bodyHtml?.trim() || template.bodyHtml,
-      roleFilter: input.segment.audience === "All" ? null : input.segment.audience,
+      roleFilter: input.segment.audience === "All" ? null : input.segment.audience === "Both" ? "Sponsors and investors" : input.segment.audience,
       segment: JSON.stringify(input.segment),
       scheduledAt: input.scheduledAt,
       followUpDays: input.followUpDays.join(","),

@@ -7,10 +7,11 @@ import { SIDES, servesSide, sideHome } from "@/lib/side";
 /**
  * Sign-in gate for the hosted CRM. Preferred: Microsoft sign-in (signed rjl_user cookie, one person).
  * Fallback: the shared team password (APP_PASSWORD) which unlocks the app without an identity.
- * Public: login and auth routes, sponsor progress-report links, unsubscribe links, inbound-mail webhooks.
+ * Public: login and auth routes, sponsor progress-report links, unsubscribe links, inbound-mail webhooks, and the pictures an
+ * email blast shows (public/email and /api/email-image/<id>; the upload and the list at /api/email-image stay behind sign-in).
  * With no APP_PASSWORD and no Azure app configured (local development) everything is open.
  */
-const PUBLIC = [/^\/login/, /^\/api\/auth\//, /^\/api\/graph\//, /^\/api\/cron\//, /^\/api\/launch\/pump$/, /^\/api\/mcp$/, /^\/share\//, /^\/submit\//, /^\/api\/submit\//, /^\/unsubscribe\//, /^\/api\/inbound/, /^\/api\/deals\/[^/]+\/(files\/|files\.zip|faq\.pdf|progress-report\.pdf)/, /^\/logo\.png$/, /^\/israel-logo\.(png|svg)$/, /^\/acquisitions-logo\.svg$/, /^\/[^/]+\.(svg|png|ico|webp|jpg)$/, /^\/outlook-bridge\//, /^\/favicon/, /^\/_next\//, ...(process.env.NODE_ENV === "development" ? [/^\/dev\//] : [])]; // /dev pages exist only on a developer machine
+const PUBLIC = [/^\/login/, /^\/api\/auth\//, /^\/api\/graph\//, /^\/api\/cron\//, /^\/api\/launch\/pump$/, /^\/api\/mcp$/, /^\/share\//, /^\/submit\//, /^\/api\/submit\//, /^\/unsubscribe\//, /^\/api\/inbound/, /^\/api\/deals\/[^/]+\/(files\/|files\.zip|faq\.pdf|progress-report\.pdf)/, /^\/logo\.png$/, /^\/email\/[^/]+\.(png|jpg|gif)$/, /^\/api\/email-image\/[^/]+$/, /^\/israel-logo\.(png|svg)$/, /^\/acquisitions-logo\.svg$/, /^\/[^/]+\.(svg|png|ico|webp|jpg)$/, /^\/outlook-bridge\//, /^\/favicon/, /^\/_next\//, ...(process.env.NODE_ENV === "development" ? [/^\/dev\//] : [])]; // /dev pages exist only on a developer machine
 export const COOKIE = "rjl_session";
 
 export async function sessionToken(password: string, secret: string) {

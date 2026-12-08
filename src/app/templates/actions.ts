@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
+import { renderDesign, starterDesign } from "@/lib/blast-design";
 
 const s = (fd: FormData, k: string) => {
   const v = fd.get(k);
@@ -98,11 +99,12 @@ export async function createTemplateAndOpen(workspace: "CA" | "IL", kind: string
   const il = workspace === "IL";
   const t = await prisma.emailTemplate.create({
     data: {
-      name: il ? `New ${kind === "projects" ? "project" : kind === "houses" ? "house" : "apartment"} template` : "New template",
+      name: il ? `New ${kind === "projects" ? "project" : kind === "houses" ? "house" : "apartment"} template` : kind === "BLAST" ? "New blast template" : "New template",
       kind: il ? kind : kind === "BLAST" ? "BLAST" : "DEAL",
       workspace,
       subject: il ? "{{unit.name}} in {{unit.place}}" : kind === "BLAST" ? "" : "{{deal.subjectLine}}",
-      bodyHtml: "<div>Hi {{contact.firstName|there}},</div><div><br></div>",
+      // a blast template opens in the designer with the firm's banner, a heading, a button and the footer (blast-design.ts, Dec 8, 2026)
+      bodyHtml: !il && kind === "BLAST" ? renderDesign(starterDesign()) : "<div>Hi {{contact.firstName|there}},</div><div><br></div>",
     },
   });
   revalidatePath(il ? "/israel/templates" : kind === "BLAST" ? "/campaigns/new" : "/templates");

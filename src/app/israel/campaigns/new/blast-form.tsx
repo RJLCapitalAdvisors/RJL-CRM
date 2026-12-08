@@ -104,6 +104,7 @@ export function IlBlastForm({ templates, roles, from, me }: { templates: Templat
         copy={copy}
         onChange={setCopy}
         templateKey={templateId}
+        designer={false}
         me={me}
         from={from}
         sendTo={

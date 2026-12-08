@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { inheritRoles } from "@/lib/roles";
 
 /**
  * People leave. Their firm's auto-reply ("Chris Westcott is no longer employed by Parse Capital") or the
@@ -41,6 +42,34 @@ export async function proposeContactRemoval(contactId: string, evidence: string,
       changes: JSON.stringify([{ field: "removeContact", from: `${who} at ${firm}`, to: `Marked as departed: no more emails, off the pickers${replacements.length ? `. ${replacements.join(", ")} added at ${firm}` : ""}`, evidence: evidence.replace(/\s+/g, " ").trim().slice(0, 240), ...(replacementIds.length ? { replacementIds } : {}) }]),
     },
   });
+  return true;
+}
+
+/** Is a bounce the passing kind (a full mailbox, a server that is down)? Those say nothing about the person; only a dead address removes a contact. */
+export const passingBounce = (bounce: { type?: string | null; subType?: string | null; message?: string | null } | null | undefined) =>
+  /transient|temporar|soft/i.test(bounce?.type ?? "") || /mailbox ?full|over ?quota|quota exceeded|try again later|temporar/i.test(`${bounce?.subType ?? ""} ${bounce?.message ?? ""}`);
+
+/**
+ * An email blast came back from a dead address: the contact is removed without anyone approving it (Jonathan, Dec 8, 2026:
+ * "Auto responses from email blasts should serve to continually update our contacts and clean our records. Bounces should
+ * remove contacts from the CRM"). Removed means what an approved departure means everywhere else: marked departed, no more
+ * emails, off every picker and list, the record and its history kept. A blast to the whole list brings hundreds of these at
+ * once, which is why they do not queue for approval; the removal is written to Data updates as already approved, with the
+ * mail server's words, so it can be looked up and undone on the contact. Returns false when there was nothing to do.
+ */
+export async function removeBouncedContact(contactId: string, evidence: string, sourceRef?: string | null): Promise<boolean> {
+  const c = await prisma.contact.findUnique({ where: { id: contactId }, include: { company: { select: { id: true, name: true } } } });
+  if (!c) return false;
+  const words = evidence.replace(/\s+/g, " ").trim().slice(0, 240);
+  await prisma.contact.update({ where: { id: contactId }, data: { bounceReason: c.bounceReason ?? `hard bounce on an email blast: ${words}`.slice(0, 300), ...(c.departedAt ? {} : { departedAt: new Date(), unsubscribed: true }) } });
+  if (c.departedAt) return false;
+  const who = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || "this contact";
+  const firm = c.company?.name ?? "their firm";
+  const change = JSON.stringify([{ field: "removeContact", from: `${who} at ${firm}`, to: "Marked as departed: no more emails, off the pickers", evidence: words }]);
+  // one waiting for approval already (an auto-reply said the same): it is settled now
+  const pending = await prisma.criteriaProposal.findFirst({ where: { contactId, status: "PENDING", changes: { contains: "removeContact" } }, select: { id: true } });
+  if (pending) await prisma.criteriaProposal.update({ where: { id: pending.id }, data: { status: "APPROVED", reviewedAt: new Date() } });
+  else await prisma.criteriaProposal.create({ data: { source: "EMAIL", sourceRef: sourceRef ?? null, companyId: c.company?.id ?? null, contactId, status: "APPROVED", reviewedAt: new Date(), summary: `${who} removed from ${firm}: an email blast to ${c.email ?? "their address"} bounced`, changes: change } });
   return true;
 }
 
@@ -119,7 +148,7 @@ export async function addReplacementContacts(text: string, departedContactId: st
     const domain = email.split("@")[1];
     const companyId = (await (await import("@/lib/domains")).companyByDomain(domain))?.id ?? departed?.companyId ?? fallbackCompanyId;
     const phone = text.slice(m.index, m.index + m.len + 60).match(/\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/)?.[0] ?? null;
-    const made = await prisma.contact.create({ data: { firstName: parts[0] ?? null, lastName: parts.slice(1).join(" ") || null, email, companyId, phone } }).catch(() => null);
+    const made = await prisma.contact.create({ data: { firstName: parts[0] ?? null, lastName: parts.slice(1).join(" ") || null, email, companyId, phone, roles: JSON.stringify(await inheritRoles([], companyId ?? null)) } }).catch(() => null);
     if (made) ids.push(made.id);
     out.push(parts.length ? name : email);
   }
