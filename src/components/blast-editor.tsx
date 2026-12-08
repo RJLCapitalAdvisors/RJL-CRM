@@ -141,7 +141,7 @@ export function BlastEditor({ copy, onChange, onSave, sendTo, from, me, template
           </button>
         )}
         <span className="text-muted">
-          {mode === "design" ? "Drag modules in, click a part to change it, type in the email." : mode === "edit" ? "Click into the email and type. Merge fields like {{contact.firstName|there}} fill in per person." : mode === "reader" ? `Merged for ${me ?? "you"} as a sample reader.` : design ? "The HTML the designer makes for this email." : "The raw HTML of the email."}
+          {mode === "design" ? "Drag modules in, click a part to change it, type in the email. Enter starts a new paragraph; Shift+Enter a new line." : mode === "edit" ? "Click into the email and type. Merge fields like {{contact.firstName|there}} fill in per person." : mode === "reader" ? `Merged for ${me ?? "you"} as a sample reader.` : design ? "The HTML the designer makes for this email." : "The raw HTML of the email."}
         </span>
         <span className="ml-auto flex items-center gap-2">
           {note && <span className="text-muted">{note}</span>}

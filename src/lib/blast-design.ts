@@ -161,8 +161,15 @@ export const FOOTER_HTML =
 export const BANNER_SRC = "/email/logo-header.png";
 const base = (): Omit<Design, "blocks" | "preheader"> => ({ v: 1, pageBg: "#f2f4f6", contentBg: "#fffbdf", text: "#1a2321", link: "#1a2321", font: FONTS[0].css });
 
-/** A new blast template: the firm's banner, a spotlight heading, the words, a button, the sign-off and the footer. */
-export function starterDesign(): Design {
+/**
+ * The sign-off: three lines of one paragraph, with the sender's own name written in (Jonathan, Dec 8, 2026: "default to my name";
+ * the field showed as {{sender.name}} in the designer and typing over it broke the lines apart). The field only when no name is known.
+ */
+export const signOffHtml = (name?: string | null) =>
+  "<p>Best,<br>" + (name?.trim() ? name.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : "{{sender.name}}") + "<br>RJL Capital Advisors</p>";
+
+/** A new blast template: the firm's banner, a spotlight heading, the words, a button, the sign-off (in the name of whoever makes it) and the footer. */
+export function starterDesign(name?: string | null): Design {
   return {
     ...base(),
     preheader: "",
@@ -172,7 +179,7 @@ export function starterDesign(): Design {
       { id: newId(), type: "divider", color: "#1a2321", thickness: 1, pad: { t: 6, b: 18, x: 40 } },
       { id: newId(), type: "text", html: "<p>Hi {{contact.firstName|there}},</p><p>Write the email here. Click any part of it to change it, drag a module in from the left, or drag a part up or down.</p>" },
       { id: newId(), type: "button", label: "INQUIRE", href: "mailto:info@rjlcapadvisors.com?subject=Inquiry", color: "#1a2321", textColor: "#ffffff", radius: 6, align: "left" },
-      { id: newId(), type: "text", html: "<p>Best,<br>{{sender.name}}<br>RJL Capital Advisors</p>", pad: { t: 4, b: 16, x: 40 } },
+      { id: newId(), type: "text", html: signOffHtml(name), pad: { t: 4, b: 16, x: 40 } },
       { id: newId(), type: "text", html: FOOTER_HTML, bg: "#f2f4f6", pad: { t: 18, b: 18, x: 40 } },
     ],
   };

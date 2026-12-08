@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { countSegmentAction, createBlastAction } from "../actions";
 import { BlastEditor, type BlastCopy } from "@/components/blast-editor";
-import { BLAST_AUDIENCES, type BlastAudience } from "@/lib/blast-audience";
+import { BLAST_AUDIENCES, NO_CLASS, type BlastAudience } from "@/lib/blast-audience";
 
 type Template = { id: string; name: string; subject: string; bodyHtml: string };
 
@@ -71,12 +71,12 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
           </div>
           {audience !== "All" && (
             <>
-              <div className="mb-1.5 mt-3 text-xs text-muted">Asset classes (empty means all)</div>
+              <div className="mb-1.5 mt-3 text-xs text-muted">Asset classes (empty means all). Add Undefined to keep firms with no asset class on file.</div>
               <div className="flex flex-wrap gap-1.5">
-                {assetClasses.map((ac) => {
+                {[...assetClasses.filter((ac) => ac !== NO_CLASS), NO_CLASS].map((ac) => {
                   const on = classes.includes(ac);
                   return (
-                    <button key={ac} type="button" onClick={() => setClasses((s) => (on ? s.filter((x) => x !== ac) : [...s, ac]))} className={`chip text-xs ${on ? "bg-sky" : "bg-cream hover:bg-sky/40"}`}>
+                    <button key={ac} type="button" onClick={() => setClasses((s) => (on ? s.filter((x) => x !== ac) : [...s, ac]))} title={ac === NO_CLASS ? "Firms with no asset class on file, in case our data is not complete" : undefined} className={`chip text-xs ${on ? "bg-sky" : ac === NO_CLASS ? "border border-dashed border-line bg-paper hover:bg-sky/40" : "bg-cream hover:bg-sky/40"}`}>
                       {ac}
                     </button>
                   );

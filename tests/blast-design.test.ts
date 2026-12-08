@@ -106,3 +106,10 @@ test("each module is one row of the email", () => {
   // a picture wider than the room it has is held to the room
   assert.match(blockRow({ id: "i", type: "image", src: "/x.png", alt: "", width: 900, align: "center", pad: { t: 0, b: 0, x: 40 } }, d), /width="520"/);
 });
+
+test("the sign-off is one paragraph of three lines, in the sender's name when it is known", async () => {
+  const { signOffHtml, starterDesign } = await import("../src/lib/blast-design");
+  assert.equal(signOffHtml("Pat Example"), "<p>Best,<br>Pat Example<br>RJL Capital Advisors</p>");
+  assert.equal(signOffHtml(null), "<p>Best,<br>{{sender.name}}<br>RJL Capital Advisors</p>");
+  assert.ok(starterDesign("Pat Example").blocks.some((b) => b.type === "text" && b.html === signOffHtml("Pat Example")));
+});

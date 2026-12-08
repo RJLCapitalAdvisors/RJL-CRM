@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { renderDesign, starterDesign } from "@/lib/blast-design";
+import { currentUser } from "@/lib/current-user";
 
 const s = (fd: FormData, k: string) => {
   const v = fd.get(k);
@@ -104,7 +105,7 @@ export async function createTemplateAndOpen(workspace: "CA" | "IL", kind: string
       workspace,
       subject: il ? "{{unit.name}} in {{unit.place}}" : kind === "BLAST" ? "" : "{{deal.subjectLine}}",
       // a blast template opens in the designer with the firm's banner, a heading, a button and the footer (blast-design.ts, Dec 8, 2026)
-      bodyHtml: !il && kind === "BLAST" ? renderDesign(starterDesign()) : "<div>Hi {{contact.firstName|there}},</div><div><br></div>",
+      bodyHtml: !il && kind === "BLAST" ? renderDesign(starterDesign((await currentUser())?.name)) : "<div>Hi {{contact.firstName|there}},</div><div><br></div>",
     },
   });
   revalidatePath(il ? "/israel/templates" : kind === "BLAST" ? "/campaigns/new" : "/templates");

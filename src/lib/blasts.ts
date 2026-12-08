@@ -12,7 +12,7 @@ import { logActivity } from "@/lib/activity";
  * a one-click unsubscribe, and anyone who has not replied gets the same email again after N days until they do.
  */
 
-import { audienceRoles, type BlastAudience } from "@/lib/blast-audience";
+import { audienceRoles, inClasses, type BlastAudience } from "@/lib/blast-audience";
 export { BLAST_AUDIENCES, audienceRoles, type BlastAudience } from "@/lib/blast-audience";
 export type Segment = { audience: BlastAudience; assetClasses: string[] };
 export type SegmentRow = { id: string; email: string; name: string; company: string | null; companyId: string | null };
@@ -27,7 +27,6 @@ const JUNK = /\.(com|net|org)\.(com|net|org)$/i; // jon@x.com.com and the like
  * the list off every blast (8,928 of 13,635 people on the day it was found). tests/blasts.test.ts holds it now.
  */
 export const blastAddressOk = (email: string) => { const e = email.trim().toLowerCase(); return VALID.test(e) && !JUNK.test(e) && !INTERNAL.test(e) && !NO_PERSON.test(e); };
-const anyOverlap = (have: string[], want: string[]) => !want.length || have.some((h) => want.includes(h) || /agnostic|all asset|any/i.test(h));
 
 /** Who a blast goes to. One row per person with an email; nobody unsubscribed, departed, bounced or internal. */
 export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
@@ -43,14 +42,9 @@ export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
   for (const c of contacts) {
     const email = c.email!.toLowerCase();
     if (!blastAddressOk(email) || seen.has(email)) continue;
-    if (seg.assetClasses.length) {
-      const roles = parseList(c.company?.roles);
-      // asset classes live on the company criteria for investors and sponsors alike (sponsors get theirs from their website)
-      const have = parseList(c.company?.criteria?.assetClasses);
-      // no asset classes on file: keep investors (we may not know their mandate yet) but skip sponsors
-      if (!have.length && (seg.audience === "Sponsor" || ((seg.audience === "All" || seg.audience === "Both") && !roles.includes("Investor")))) continue;
-      if (have.length && !anyOverlap(have, seg.assetClasses)) continue;
-    }
+    // asset classes live on the company criteria for investors and sponsors alike (sponsors get theirs from their website); a firm
+    // with none on file is in only when Undefined is picked (until Dec 8, 2026 investors with none were always in and sponsors never)
+    if (!inClasses(parseList(c.company?.criteria?.assetClasses), seg.assetClasses)) continue;
     seen.add(email);
     out.push({ id: c.id, email, name: [c.firstName, c.lastName].filter(Boolean).join(" ") || email, company: c.company?.name ?? null, companyId: c.companyId });
   }

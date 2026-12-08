@@ -35,3 +35,14 @@ test("only a dead address removes a contact; a full mailbox or a server that is 
   assert.equal(passingBounce({ type: "Permanent", subType: "MailboxFull" }), true);
   assert.equal(passingBounce({ message: "452 4.2.2 over quota, try again later" }), true);
 });
+
+test("asset classes on a blast: Undefined keeps the firms with none on file", async () => {
+  const { inClasses, NO_CLASS } = await import("../src/lib/blast-audience");
+  assert.ok(inClasses([], []) && inClasses(["Retail"], [])); // nothing picked: everybody
+  assert.ok(inClasses(["Multifamily"], ["Multifamily"]) && !inClasses(["Retail"], ["Multifamily"]));
+  assert.ok(!inClasses([], ["Multifamily"])); // none on file and Undefined not picked: left out
+  assert.ok(inClasses([], ["Multifamily", NO_CLASS]) && inClasses(["Multifamily"], ["Multifamily", NO_CLASS]));
+  assert.ok(!inClasses(["Retail"], ["Multifamily", NO_CLASS]));
+  assert.ok(inClasses([], [NO_CLASS]) && !inClasses(["Retail"], [NO_CLASS]) && !inClasses(["Asset agnostic"], [NO_CLASS])); // Undefined alone: only the firms with none
+  assert.ok(inClasses(["Asset agnostic"], ["Multifamily"])); // agnostic on file matches any class
+});
