@@ -94,3 +94,50 @@ test("a setup that is missing or damaged opens as an empty one", () => {
   assert.equal(c.deals[0].classes[0].percent, 0);
   assert.equal(c.deals[0].classes[0].investors[0].invested, 0);
 });
+
+// ---------- recorded distributions and the year report ----------
+
+test("a recorded distribution keeps what was paid, and the year report adds the year up by investor", async () => {
+  const { snapshotClasses, yearReport, recordedPaid, recordedFees, parseRecordedClasses } = await import("../src/lib/distribution");
+  const rec = (id: string, paidOn: string, total: number) => ({ id, dealId: first.id, dealName: first.name, name: "Distribution " + id, paidOn, totalCents: total, classes: snapshotClasses(first, dealPayments(total, first)) });
+  const nov = rec("b", "2026-11-10", 1331500);
+  const aug = rec("a", "2026-08-10", 1000000);
+  assert.equal(recordedPaid(nov.classes), 1331495);
+  assert.equal(recordedFees(nov.classes), 26277);
+  // what is stored reads back the same
+  assert.equal(JSON.stringify(parseRecordedClasses(JSON.stringify(nov.classes))), JSON.stringify(nov.classes));
+  const y = yearReport([nov, aug]);
+  assert.deepEqual(y.columns.map((c) => c.paidOn), ["2026-08-10", "2026-11-10"]); // in date order, whatever order they were recorded in
+  assert.equal(y.total, recordedPaid(nov.classes) + recordedPaid(aug.classes));
+  assert.equal(y.fees, recordedFees(nov.classes) + recordedFees(aug.classes));
+  const [a, b] = y.classes;
+  assert.equal(a.rows.length, 9);
+  assert.equal(a.rows[0].cents[1], 85425);
+  assert.equal(a.rows[0].total, a.rows[0].cents[0] + 85425);
+  assert.equal(b.rows[0].kind, "fee"); // the management fee is its own row, first
+  assert.equal(b.rows[0].cents[1], 26277);
+  assert.deepEqual(b.totals, [recordedPaid([aug.classes[1]]), 875895]);
+});
+
+test("an investor added later in the year gets a row with nothing in the earlier columns", async () => {
+  const { snapshotClasses, yearReport } = await import("../src/lib/distribution");
+  const early = { id: "a", dealId: "x", dealName: "X", name: "", paidOn: "2026-03-01", totalCents: 100000, classes: snapshotClasses({ id: "x", name: "X", classes: [{ name: "Class A", percent: 100, feePct: 0, investors: [{ name: "Pat Example", position: "1", invested: 100 }] }] }, [{ total: 100000, fee: 0, payments: [100000], shares: [100], paid: 100000, leftover: 0 }]) };
+  const late = { id: "b", dealId: "x", dealName: "X", name: "", paidOn: "2026-09-01", totalCents: 100000, classes: snapshotClasses({ id: "x", name: "X", classes: [{ name: "Class A", percent: 100, feePct: 0, investors: [{ name: "Pat Example", position: "1", invested: 100 }, { name: "Sam Sample", position: "2", invested: 100 }] }] }, [{ total: 100000, fee: 0, payments: [50000, 50000], shares: [50, 50], paid: 100000, leftover: 0 }]) };
+  const rows = yearReport([late, early]).classes[0].rows;
+  assert.deepEqual(rows.map((r) => [r.name, r.cents, r.total]), [["Pat Example", [100000, 50000], 150000], ["Sam Sample", [0, 50000], 50000]]);
+});
+
+test("the accountant's file has one line per payment, with names that hold a comma kept whole", async () => {
+  const { snapshotClasses, reportCsv } = await import("../src/lib/distribution");
+  const classes = snapshotClasses({ id: "x", name: "X", classes: [{ name: "Class B", percent: 100, feePct: 3, feeTo: "Manager, LLC", feePosition: "9", investors: [{ name: "Pat Example", position: "1", invested: 25000 }] }] }, [{ total: 100000, fee: 3000, payments: [97000], shares: [97], paid: 100000, leftover: 0 }]);
+  const lines = reportCsv([{ id: "a", dealId: "x", dealName: "X", name: "Q1", paidOn: "2026-03-01", totalCents: 100000, classes }]).trim().split("\r\n");
+  assert.equal(lines[0], "Deal,Distribution,Paid on,Class,Position,Paid to,Type,Amount in the class,Payment");
+  assert.equal(lines[1], 'X,Q1,2026-03-01,Class B,9,"Manager, LLC",Management fee,,30.00');
+  assert.equal(lines[2], "X,Q1,2026-03-01,Class B,1,Pat Example,Distribution,25000.00,970.00");
+});
+
+test("a paid-on date is a real calendar date", async () => {
+  const { isPlainDate, dateText } = await import("../src/lib/distribution");
+  assert.ok(isPlainDate("2026-11-10") && !isPlainDate("2026-02-30") && !isPlainDate("11/10/2026") && !isPlainDate(""));
+  assert.equal(dateText("2026-11-10"), "Nov 10, 2026");
+});

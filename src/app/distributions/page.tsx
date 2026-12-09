@@ -1,5 +1,5 @@
 import { PageHeader } from "@/components/ui";
-import { loadDistConfig, mayOpenDistributions } from "@/lib/distribution-access";
+import { loadDistConfig, loadDistRecords, mayOpenDistributions } from "@/lib/distribution-access";
 import { DistributionCalculator } from "./calculator";
 
 export const metadata = { title: "Distribution calculator" };
@@ -15,12 +15,14 @@ export default async function DistributionsPage() {
       </>
     );
   }
-  const config = await loadDistConfig();
+  const [config, records] = await Promise.all([loadDistConfig(), loadDistRecords()]);
+  // today in New York, as a plain date, for the "paid on" box
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
   return (
     <>
       <PageHeader title="Distribution calculator" subtitle="Type the total; each class and each investor's payment is worked out the way the investor portal pays it." />
       <div className="px-6 py-5">
-        {config.deals.length ? <DistributionCalculator deals={config.deals} /> : <div className="text-sm text-muted">No deals are set up yet.</div>}
+        {config.deals.length ? <DistributionCalculator deals={config.deals} records={records} today={today} /> : <div className="text-sm text-muted">No deals are set up yet.</div>}
       </div>
     </>
   );

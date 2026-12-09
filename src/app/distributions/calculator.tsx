@@ -2,14 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { dealPayments, money, parseMoney, percentText, recipientTotals, splitTotal, type ClassResult, type DistClass, type DistDeal } from "@/lib/distribution";
-import { saveDistributionDeal } from "./actions";
+import { dateText, dealPayments, isPlainDate, money, parseMoney, percentText, recipientTotals, recordedFees, recordedPaid, reportCsv, splitTotal, yearReport, type ClassResult, type DistClass, type DistDeal, type RecordedDistribution } from "@/lib/distribution";
+import { deleteDistribution, recordDistribution, saveDistributionDeal } from "./actions";
 
 /**
  * The distribution calculator: pick the deal, type the total, read each class's total and each investor's payment. A class total
  * can be typed over when a distribution is not split the usual way. "Edit the setup" changes the shares, fees and investors.
+ * Once paid, "Record" keeps the distribution; "Records and year report" lists what was recorded and adds up the year.
  */
-export function DistributionCalculator({ deals }: { deals: DistDeal[] }) {
+export function DistributionCalculator({ deals, records, today }: { deals: DistDeal[]; records: RecordedDistribution[]; today: string }) {
+  const router = useRouter();
+  const [view, setView] = useState<"calc" | "records">("calc");
+  const [recName, setRecName] = useState("");
+  const [paidOn, setPaidOn] = useState(today);
+  const [recState, setRecState] = useState<"idle" | "saving" | "done" | "error">("idle");
+  const [recMsg, setRecMsg] = useState("");
   const [dealId, setDealId] = useState(deals[0].id);
   const [totalText, setTotalText] = useState("");
   const [typed, setTyped] = useState<Record<number, string>>({});
@@ -31,6 +38,26 @@ export function DistributionCalculator({ deals }: { deals: DistDeal[] }) {
     setTotalText("");
     setTyped({});
     setEditing(false);
+    setRecMsg("");
+    setRecState("idle");
+  };
+  const dealRecords = records.filter((r) => r.dealId === deal.id);
+  const record = async () => {
+    if (!results) return;
+    if (!isPlainDate(paidOn)) {
+      setRecState("error");
+      return setRecMsg("Pick the date it was paid.");
+    }
+    setRecState("saving");
+    setRecMsg("");
+    const r = await recordDistribution({ dealId: deal.id, totalCents: total ?? classSum, typed: typedCents, name: recName, paidOn }).catch(() => ({ ok: false as const, error: "Could not record it. Try again." }));
+    if (!r.ok) {
+      setRecState("error");
+      return setRecMsg(r.error);
+    }
+    setRecState("done");
+    setRecMsg(`Recorded for ${dateText(paidOn)}. It is under Records and year report.`);
+    router.refresh();
   };
 
   return (
@@ -84,14 +111,44 @@ export function DistributionCalculator({ deals }: { deals: DistDeal[] }) {
           )}
           {!results && !totalText.trim() && <div className="text-muted">Type the total and every payment fills in below.</div>}
         </div>
-        <button type="button" onClick={() => setEditing((e) => !e)} className="btn-secondary">
-          {editing ? "Close the setup" : "Edit the setup"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => { setView((v) => (v === "calc" ? "records" : "calc")); setEditing(false); }} className="btn-secondary">
+            {view === "calc" ? `Records and year report (${dealRecords.length})` : "Back to the calculator"}
+          </button>
+          {view === "calc" && (
+            <button type="button" onClick={() => setEditing((e) => !e)} className="btn-secondary">
+              {editing ? "Close the setup" : "Edit the setup"}
+            </button>
+          )}
+        </div>
       </div>
+
+      {view === "calc" && !editing && results && classSum > 0 && (
+        <div className="card flex flex-wrap items-end gap-x-4 gap-y-2 p-4">
+          <div className="mr-2 text-sm">
+            <div className="font-semibold">Paid it? Record it.</div>
+            <div className="text-xs text-muted">Kept as worked out here, for the year report your accountant needs.</div>
+          </div>
+          <label className="text-xs text-muted">
+            Name
+            <input value={recName} onChange={(e) => setRecName(e.target.value)} placeholder="November Distribution" className="input mt-0.5 block w-56" />
+          </label>
+          <label className="text-xs text-muted">
+            Paid on
+            <input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className="input mt-0.5 block w-44" />
+          </label>
+          <button type="button" onClick={record} disabled={recState === "saving"} className="btn-primary">
+            {recState === "saving" ? "Recording…" : `Record ${money(classSum)} for ${deal.name}`}
+          </button>
+          {recMsg && <span className={`text-sm ${recState === "error" ? "text-red-700" : "text-emerald-700"}`}>{recMsg}</span>}
+        </div>
+      )}
 
       {Math.abs(percentSum - 100) > 0.0005 && !editing && <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">The classes&apos; shares of the total add up to {percentText(percentSum)}, not 100%. The total is split in those proportions all the same; fix the shares under Edit the setup.</div>}
 
-      {editing ? (
+      {view === "records" ? (
+        <Records key={deal.id} deal={deal} records={dealRecords} thisYear={today.slice(0, 4)} />
+      ) : editing ? (
         <Setup key={deal.id} deal={deal} onDone={() => setEditing(false)} />
       ) : (
         <div className={`grid items-start gap-4 ${deal.classes.length > 2 ? "2xl:grid-cols-3 xl:grid-cols-2" : "xl:grid-cols-2"}`}>
@@ -301,6 +358,148 @@ function Setup({ deal, onDone }: { deal: DistDeal; onDone: () => void }) {
       <button type="button" onClick={() => setDraft((d) => ({ ...d, classes: [...d.classes, { name: `Class ${String.fromCharCode(65 + d.classes.length)}`, percent: 0, feePct: 0, investors: [] }] }))} className="btn-secondary">
         + Add a class
       </button>
+    </div>
+  );
+}
+
+/** What was recorded for one deal: the list (with a way to take a mistake off), and the year on one page with a file for the accountant. */
+function Records({ deal, records, thisYear }: { deal: DistDeal; records: RecordedDistribution[]; thisYear: string }) {
+  const router = useRouter();
+  const years = [...new Set([thisYear, ...records.map((r) => r.paidOn.slice(0, 4))])].sort().reverse();
+  const [year, setYear] = useState(years.includes(thisYear) && records.some((r) => r.paidOn.startsWith(thisYear)) ? thisYear : years.find((y) => records.some((r) => r.paidOn.startsWith(y))) ?? thisYear);
+  const [error, setError] = useState("");
+  const inYear = records.filter((r) => r.paidOn.startsWith(year));
+  const report = yearReport(inYear);
+  const remove = async (r: RecordedDistribution) => {
+    if (!window.confirm(`Delete the record of ${money(r.totalCents)} paid on ${dateText(r.paidOn)}? This only removes it from the CRM's records; it does not touch the investor portal or any payment.`)) return;
+    const res = await deleteDistribution(r.id).catch(() => ({ ok: false as const, error: "Could not delete it. Try again." }));
+    if (!res.ok) return setError(res.error);
+    setError("");
+    router.refresh();
+  };
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([reportCsv(inYear)], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${deal.name} distributions ${year}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <div className="space-y-4">
+      <div className="card flex flex-wrap items-center gap-3 p-4">
+        <div className="text-sm font-semibold">{deal.name}, year</div>
+        <div className="flex overflow-hidden rounded-md border border-line">
+          {years.map((y) => (
+            <button key={y} type="button" onClick={() => setYear(y)} className={`px-3 py-1.5 text-sm font-semibold ${y === year ? "bg-ink text-white" : "bg-paper hover:bg-cream"}`}>
+              {y}
+            </button>
+          ))}
+        </div>
+        <div className="text-sm">
+          {inYear.length ? (
+            <>
+              <b className="tabular-nums">{money(report.total)}</b> paid in {inYear.length} distribution{inYear.length === 1 ? "" : "s"}
+              {report.fees > 0 && <span className="text-muted"> · {money(report.fees)} of it management fees</span>}
+            </>
+          ) : (
+            <span className="text-muted">Nothing is recorded for {year}. Work a distribution out in the calculator and press Record.</span>
+          )}
+        </div>
+        {error && <span className="text-sm text-red-700">{error}</span>}
+        <button type="button" onClick={download} disabled={!inYear.length} className="btn-primary ml-auto" title="One line per payment: date, class, position, who was paid, distribution or management fee, amount. Opens in Excel.">
+          Download {year} for the accountant
+        </button>
+      </div>
+
+      {inYear.length > 0 && (
+        <div className="card overflow-x-auto">
+          <table className="table dense w-full">
+            <thead>
+              <tr>
+                <th className="text-left">Paid on</th>
+                <th className="text-left">Name</th>
+                <th className="text-right">Total</th>
+                <th className="text-right">Paid out</th>
+                <th className="text-right">Management fees</th>
+                <th className="text-left">Recorded by</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {inYear.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap">{dateText(r.paidOn)}</td>
+                  <td>{r.name || <span className="text-muted">no name</span>}</td>
+                  <td className="text-right tabular-nums">{money(r.totalCents)}</td>
+                  <td className="text-right tabular-nums">{money(recordedPaid(r.classes))}</td>
+                  <td className="text-right tabular-nums">{money(recordedFees(r.classes))}</td>
+                  <td className="text-muted">{r.by}</td>
+                  <td className="text-right">
+                    <button type="button" onClick={() => remove(r)} className="text-xs text-muted hover:text-red-700 hover:underline">
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {report.classes.map((c) => (
+        <div key={c.name} className="card overflow-x-auto">
+          <div className="border-b border-line bg-cream px-4 py-2.5 font-semibold">
+            {c.name} <span className="ml-2 text-xs font-normal text-muted">{year}: {money(c.total)}</span>
+          </div>
+          <table className="table dense w-full">
+            <thead>
+              <tr>
+                <th className="w-16 text-left">Position</th>
+                <th className="text-left">Paid to</th>
+                <th className="text-right" title="The amount in the class on the latest distribution of the year">In the class</th>
+                {report.columns.map((col) => (
+                  <th key={col.id} className="whitespace-nowrap text-right" title={col.name}>
+                    {dateText(col.paidOn).replace(/, \d{4}$/, "")}
+                  </th>
+                ))}
+                <th className="text-right">{year} total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.rows.map((row) => (
+                <tr key={row.key} className={row.kind === "fee" ? "bg-sky/20" : undefined}>
+                  <td className="tabular-nums text-muted">{row.position}</td>
+                  <td>
+                    {row.name}
+                    {row.kind === "fee" && <span className="text-xs text-muted"> · management fee</span>}
+                  </td>
+                  <td className="text-right tabular-nums text-muted">{row.invested ? money(Math.round(row.invested * 100)) : ""}</td>
+                  {row.cents.map((cts, i) => (
+                    <td key={i} className="text-right tabular-nums">
+                      {cts ? money(cts) : ""}
+                    </td>
+                  ))}
+                  <td className="text-right font-semibold tabular-nums">{money(row.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-line">
+                <td />
+                <td className="font-semibold">Paid out</td>
+                <td />
+                {c.totals.map((cts, i) => (
+                  <td key={i} className="text-right font-semibold tabular-nums">
+                    {money(cts)}
+                  </td>
+                ))}
+                <td className="text-right font-semibold tabular-nums">{money(c.total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1407,3 +1407,19 @@ model ClaudeCall {
 
   @@index([at])
 }
+
+// A distribution that was paid on one of Jonathan's own deals (the distribution calculator, Dec 9, 2026), kept as it was worked
+// out on the day for the year report his accountant needs. `classes` is the JSON snapshot (RecordedClass[] in src/lib/distribution.ts).
+model DistributionRecord {
+  id         String   @id @default(cuid())
+  dealId     String
+  dealName   String
+  name       String   @default("")
+  paidOn     String   // a plain date, "2026-11-10"
+  totalCents Int
+  classes    String   // JSON
+  by         String?
+  createdAt  DateTime @default(now())
+
+  @@index([dealId, paidOn])
+}

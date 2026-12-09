@@ -92,6 +92,116 @@ export function recipientTotals(deal: DistDeal, results: ClassResult[]): { name:
   return [...by.values()].filter((r) => r.parts > 1);
 }
 
+// ---------- recorded distributions and the year report (for K-1 season; Dec 9, 2026) ----------
+
+/**
+ * A distribution that was paid, kept exactly as it was worked out on the day: a later change to the setup (an investor added, a
+ * share changed) never rewrites what was recorded. `paidOn` is a plain date, "2026-11-10".
+ */
+export type RecordedLine = { position?: string; name: string; invested: number; cents: number };
+export type RecordedClass = { name: string; percent: number; feePct: number; feeTo?: string; feePosition?: string; total: number; fee: number; typed: boolean; lines: RecordedLine[] };
+export type RecordedDistribution = { id: string; dealId: string; dealName: string; name: string; paidOn: string; totalCents: number; classes: RecordedClass[]; by?: string | null };
+
+export const isPlainDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`)) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s;
+/** "2026-11-10" as "Nov 10, 2026". */
+export const dateText = (s: string) => (isPlainDate(s) ? new Date(`${s}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : s);
+
+/** What gets stored when a distribution is recorded. */
+export function snapshotClasses(deal: DistDeal, results: ClassResult[], typed: (number | null | undefined)[] = []): RecordedClass[] {
+  return deal.classes.map((c, ci) => {
+    const r = results[ci];
+    return {
+      name: c.name,
+      percent: c.percent,
+      feePct: c.feePct,
+      feeTo: c.feeTo,
+      feePosition: c.feePosition,
+      total: r?.total ?? 0,
+      fee: r?.fee ?? 0,
+      typed: typed[ci] != null,
+      lines: c.investors.map((inv, ii) => ({ position: inv.position, name: inv.name, invested: inv.invested, cents: r?.payments[ii] ?? 0 })),
+    };
+  });
+}
+export const recordedPaid = (classes: RecordedClass[]) => classes.reduce((a, c) => a + c.fee + c.lines.reduce((x, l) => x + l.cents, 0), 0);
+export const recordedFees = (classes: RecordedClass[]) => classes.reduce((a, c) => a + c.fee, 0);
+
+export function parseRecordedClasses(value: string | null | undefined): RecordedClass[] {
+  try {
+    const j = JSON.parse(value || "[]") as unknown;
+    const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+    const str = (x: unknown) => (typeof x === "string" ? x : "");
+    return (Array.isArray(j) ? (j as Partial<RecordedClass>[]) : []).map((c) => ({
+      name: str(c?.name),
+      percent: num(c?.percent),
+      feePct: num(c?.feePct),
+      feeTo: str(c?.feeTo) || undefined,
+      feePosition: str(c?.feePosition) || undefined,
+      total: num(c?.total),
+      fee: num(c?.fee),
+      typed: Boolean(c?.typed),
+      lines: (Array.isArray(c?.lines) ? c.lines : []).map((l) => ({ position: str(l?.position) || undefined, name: str(l?.name), invested: num(l?.invested), cents: num(l?.cents) })),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export type ReportRow = { key: string; kind: "fee" | "investor"; position?: string; name: string; invested: number | null; cents: number[]; total: number };
+export type ReportClass = { name: string; rows: ReportRow[]; totals: number[]; total: number };
+export type YearReport = { columns: { id: string; paidOn: string; name: string }[]; classes: ReportClass[]; total: number; fees: number };
+
+/**
+ * The year on one page: for each class, a row per investor (and one for the management fee) with a column per distribution in
+ * date order, and the year's total. Someone is the same row across distributions by position and name within the class; the amount
+ * in the class shown is the one on the latest distribution.
+ */
+export function yearReport(records: RecordedDistribution[]): YearReport {
+  const sorted = [...records].sort((a, b) => (a.paidOn === b.paidOn ? a.id.localeCompare(b.id) : a.paidOn.localeCompare(b.paidOn)));
+  const n = sorted.length;
+  const classes = new Map<string, { name: string; rows: Map<string, ReportRow> }>();
+  sorted.forEach((rec, col) => {
+    for (const c of rec.classes) {
+      const ck = c.name.trim().toLowerCase();
+      const cls = classes.get(ck) ?? { name: c.name.trim(), rows: new Map<string, ReportRow>() };
+      classes.set(ck, cls);
+      const put = (kind: "fee" | "investor", position: string | undefined, name: string, invested: number | null, cents: number) => {
+        const key = `${kind}|${(position ?? "").trim()}|${name.trim().toLowerCase()}`;
+        const row = cls.rows.get(key) ?? { key, kind, position: position?.trim() || undefined, name: name.trim(), invested, cents: Array.from({ length: n }, () => 0), total: 0 };
+        row.cents[col] += cents;
+        row.total += cents;
+        row.invested = invested;
+        cls.rows.set(key, row);
+      };
+      if (c.fee > 0 || c.feePct > 0) put("fee", c.feePosition, c.feeTo || "Management fee", null, c.fee);
+      for (const l of c.lines) put("investor", l.position, l.name, l.invested, l.cents);
+    }
+  });
+  const out: ReportClass[] = [...classes.values()].map((c) => {
+    const rows = [...c.rows.values()].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "fee" ? -1 : 1));
+    const totals = Array.from({ length: n }, (_, i) => rows.reduce((a, r) => a + r.cents[i], 0));
+    return { name: c.name, rows, totals, total: totals.reduce((a, b) => a + b, 0) };
+  });
+  return { columns: sorted.map((r) => ({ id: r.id, paidOn: r.paidOn, name: r.name })), classes: out, total: out.reduce((a, c) => a + c.total, 0), fees: out.reduce((a, c) => a + c.rows.filter((r) => r.kind === "fee").reduce((x, r) => x + r.total, 0), 0) };
+}
+
+const csvCell = (v: string | number) => {
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+/** One line per payment, for the accountant's spreadsheet: every investor's payment and every management fee, by date. */
+export function reportCsv(records: RecordedDistribution[]): string {
+  const rows: (string | number)[][] = [["Deal", "Distribution", "Paid on", "Class", "Position", "Paid to", "Type", "Amount in the class", "Payment"]];
+  const sorted = [...records].sort((a, b) => a.paidOn.localeCompare(b.paidOn));
+  for (const r of sorted) {
+    for (const c of r.classes) {
+      if (c.fee > 0) rows.push([r.dealName, r.name, r.paidOn, c.name, c.feePosition ?? "", c.feeTo ?? "", "Management fee", "", (c.fee / 100).toFixed(2)]);
+      for (const l of c.lines) rows.push([r.dealName, r.name, r.paidOn, c.name, l.position ?? "", l.name, "Distribution", l.invested ? l.invested.toFixed(2) : "", (l.cents / 100).toFixed(2)]);
+    }
+  }
+  return rows.map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
 /** The stored setup, tidied: anything missing or odd becomes an empty or zero value rather than a crash. */
 export function parseDistConfig(value: string | null | undefined): DistConfig {
   try {
