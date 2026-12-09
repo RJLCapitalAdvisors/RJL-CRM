@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { Building2, Users, KanbanSquare, LayoutDashboard, Mail, FileText, Search, ClipboardList, Settings, MessageSquare, Home, ListChecks, BookOpen, Table2, Inbox, Map, Trash2, Coins, Sparkles } from "lucide-react";
+import { Building2, Users, KanbanSquare, LayoutDashboard, Mail, FileText, Search, ClipboardList, Settings, MessageSquare, Home, ListChecks, BookOpen, Table2, Inbox, Map, Trash2, Coins, Sparkles, Calculator } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 import { ClaudeMeter } from "@/components/claude-meter";
 import { DealContextNav } from "@/components/deal-context-nav";
@@ -22,6 +22,8 @@ const CA_NAV = [
   { href: "/reports", label: "Active progress reports", icon: ClipboardList },
   { href: "/campaigns", label: "Email blasts", icon: Mail },
   { href: "/templates", label: "Templates", icon: FileText },
+  // investors' names and payments: shown to Jonathan alone (and in the local preview, which has no sign-in); the page checks again
+  { href: "/distributions", label: "Distribution calculator", icon: Calculator, ownerOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -60,7 +62,7 @@ const IL_NAV = [
  * highlighted and its pages are listed underneath. The body carries the `israel` class while you are in
  * RJL Israel so the accent turns royal blue.
  */
-export function WorkspaceSidebar({ user, sides = [] }: { user: { name: string; workspaces?: string[]; granted?: string[]; accounts?: Partial<Record<"CA" | "IL" | "AQ", string>> } | null; sides?: ("CA" | "IL" | "AQ")[] }) {
+export function WorkspaceSidebar({ user, sides = [] }: { user: { name: string; owner?: boolean; workspaces?: string[]; granted?: string[]; accounts?: Partial<Record<"CA" | "IL" | "AQ", string>> } | null; sides?: ("CA" | "IL" | "AQ")[] }) {
   // a deployment that serves one side (Shawn's, CRM_SIDE=AQ) shows only that side's tile (Oct 7, 2026)
   const serves = (s: "CA" | "IL" | "AQ") => sides.length === 0 || sides.includes(s);
   // both logos always sit at the top. A side is faded until you sign in with the account for it (an
@@ -106,7 +108,7 @@ export function WorkspaceSidebar({ user, sides = [] }: { user: { name: string; w
       </div>
       {user && !single && showCA && showIL && !(openCA && openIL) && <div className="px-4 pt-2 text-[11px] leading-snug text-muted">{openCA ? "RJL Israel is faded until you sign in with your @rjlisrael.com account. Click its logo." : "RJL Capital Advisors is faded until you sign in with your @rjlcapadvisors.com account. Click its logo."}</div>}
       {user && showAQ && !single && !openAQ && <div className="px-4 pt-2 text-[11px] leading-snug text-muted">RJL Acquisitions is faded until you click its logo and sign in once with your @rjlcapadvisors.com account.</div>}
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3">{israel ? <Nav items={IL_NAV} apartmentSteps /> : acquisitions ? <Nav items={AQ_NAV} propertySteps /> : <Nav items={CA_NAV} dealSteps />}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3">{israel ? <Nav items={IL_NAV} apartmentSteps /> : acquisitions ? <Nav items={AQ_NAV} propertySteps /> : <Nav items={CA_NAV.filter((n) => !n.ownerOnly || !user || user.owner)} dealSteps />}</div>
       <div className="px-5 py-4 text-xs text-muted">
         {user ? (
           <>
