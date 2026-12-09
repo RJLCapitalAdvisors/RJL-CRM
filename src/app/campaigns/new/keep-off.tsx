@@ -8,13 +8,16 @@ type Found = { people: (KeptOff & { email: string })[]; firms: { id: string; nam
 
 /**
  * People who are not to receive this one blast (Jonathan, Dec 9, 2026: "a box for people that are not to receive the specific
- * blast"). Type a name, an email or a firm; click a person to keep them off, or "Everyone at" a firm to keep all its people off.
+ * blast"). Type a name, an email or a firm; tick a person to keep them off, or "Everyone at" a firm to keep all its people off.
+ * The list stays open so several people can be ticked for one search ("check off multiple contacts ... without collapsing the
+ * dropdown"); Done, Escape or clearing the box closes it. What starts with the words typed comes first (src/lib/search-rank.ts).
  * It applies to this blast only: nobody is unsubscribed or changed on their contact page.
  */
 export function KeepOff({ value, onChange }: { value: KeptOff[]; onChange: (v: KeptOff[]) => void }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
+  const [firmsDone, setFirmsDone] = useState<string[]>([]);
   const latest = useRef(0);
   const text = q.trim();
 
@@ -44,8 +47,9 @@ export function KeepOff({ value, onChange }: { value: KeptOff[]; onChange: (v: K
     const people = await blastFirmPeopleAction(id).catch(() => []);
     setBusy(false);
     add(people);
-    setQ("");
+    setFirmsDone((d) => [...d, id]);
   };
+  const toggle = (p: KeptOff) => (has(p.id) ? onChange(value.filter((v) => v.id !== p.id)) : add([p]));
   const show = text.length >= 2 ? found : null;
 
   return (
@@ -54,34 +58,46 @@ export function KeepOff({ value, onChange }: { value: KeptOff[]; onChange: (v: K
         Keep off this blast
       </label>
       <div className="mb-1.5 text-xs text-muted">People who should not get this one. They stay on your lists for every other blast.</div>
-      <input id="keepOff" value={q} onChange={(e) => setQ(e.target.value)} className="input" placeholder="Type a name, an email or a firm" autoComplete="off" />
+      <input
+        id="keepOff"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setQ("");
+        }}
+        className="input"
+        placeholder="Type a name, an email or a firm"
+        autoComplete="off"
+      />
       {text.length >= 2 && (
-        <div className="mt-1 max-h-64 overflow-y-auto rounded-md border border-line bg-paper text-sm">
+        <div className="mt-1 rounded-md border border-line bg-paper text-sm">
+          <div className="flex items-center justify-between border-b border-line bg-cream px-2.5 py-1 text-xs text-muted">
+            <span>Tick everyone to keep off. The list stays open.</span>
+            <button type="button" onClick={() => setQ("")} className="font-semibold text-ink hover:underline">
+              Done
+            </button>
+          </div>
+          <div className="max-h-64 overflow-y-auto" data-keepoff-list>
           {show?.firms.map((f) => (
-            <button key={`f${f.id}`} type="button" onClick={() => addFirm(f.id)} className="block w-full border-b border-line px-2.5 py-1.5 text-left hover:bg-cream">
-              <b>Everyone at {f.name}</b> <span className="text-xs text-muted">· {f.people} {f.people === 1 ? "person" : "people"}</span>
+            <button key={`f${f.id}`} type="button" onClick={() => addFirm(f.id)} disabled={firmsDone.includes(f.id)} className="block w-full border-b border-line px-2.5 py-1.5 text-left hover:bg-cream disabled:opacity-60">
+              <b>Everyone at {f.name}</b> <span className="text-xs text-muted">· {firmsDone.includes(f.id) ? "all kept off" : `${f.people} ${f.people === 1 ? "person" : "people"}`}</span>
             </button>
           ))}
           {show?.people.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              disabled={has(p.id)}
-              onClick={() => {
-                add([p]);
-                setQ("");
-              }}
-              className="block w-full border-b border-line px-2.5 py-1.5 text-left last:border-b-0 hover:bg-cream disabled:opacity-50"
-            >
-              {p.name} {has(p.id) && <span className="text-xs text-muted">· already kept off</span>}
-              <div className="truncate text-xs text-muted">
-                {p.company ? `${p.company} · ` : ""}
-                {p.email}
-              </div>
-            </button>
+            <label key={p.id} className={`flex cursor-pointer items-start gap-2 border-b border-line px-2.5 py-1.5 last:border-b-0 hover:bg-cream ${has(p.id) ? "bg-sky/30" : ""}`}>
+              <input type="checkbox" className="mt-1 accent-ink" checked={has(p.id)} onChange={() => toggle(p)} />
+              <span className="min-w-0">
+                {p.name}
+                <span className="block truncate text-xs text-muted">
+                  {p.company ? `${p.company} · ` : ""}
+                  {p.email}
+                </span>
+              </span>
+            </label>
           ))}
           {show && !show.people.length && !show.firms.length && <div className="px-2.5 py-2 text-xs text-muted">Nobody with an email matches that.</div>}
           {!show && <div className="px-2.5 py-2 text-xs text-muted">{busy ? "Looking…" : ""}</div>}
+          </div>
         </div>
       )}
       {value.length > 0 && (

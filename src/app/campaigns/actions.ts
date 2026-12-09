@@ -213,6 +213,7 @@ export async function sendCampaign(id: string) {
 // ---------- blasts (segments, schedule, follow-ups) ----------
 import { blastStats, cancelScheduleFor, createBlast, scheduleBlast, segmentContacts, sendBlast, sendTestBlast, updateBlast, type Segment } from "@/lib/blasts";
 import { currentUser } from "@/lib/current-user";
+import { startsFirst } from "@/lib/search-rank";
 
 export async function countSegmentAction(seg: Segment): Promise<{ total: number; sample: string[] }> {
   const rows = await segmentContacts(seg);
@@ -229,18 +230,25 @@ export async function searchBlastPeopleAction(q: string): Promise<{ people: { id
   const ci = "insensitive" as const;
   const live = { email: { not: null }, unsubscribed: false, departedAt: null, bounceReason: null };
   const words = text.split(/\s+/).slice(0, 4);
-  const [people, firms] = await Promise.all([
-    prisma.contact.findMany({
-      where: { ...live, AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: ci } }, { lastName: { contains: w, mode: ci } }, { email: { contains: w, mode: ci } }, { company: { name: { contains: w, mode: ci } } }] })) },
-      select: { id: true, firstName: true, lastName: true, email: true, company: { select: { name: true } } },
-      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-      take: 25,
-    }),
-    prisma.company.findMany({ where: { name: { contains: text, mode: ci }, contacts: { some: live } }, select: { id: true, name: true, _count: { select: { contacts: { where: live } } } }, orderBy: { name: "asc" }, take: 4 }),
+  // what starts with the words typed is asked for first and on its own, so it is never crowded out by matches in the middle of a
+  // word (Dec 9, 2026: "REM" is for firms that start with Rem, not every firm with "rem" somewhere in its name)
+  const personWhere = (how: "startsWith" | "contains") => ({ ...live, AND: words.map((w) => ({ OR: [{ firstName: { [how]: w, mode: ci } }, { lastName: { [how]: w, mode: ci } }, { email: { [how]: w, mode: ci } }, { company: { name: { [how]: w, mode: ci } } }] })) });
+  const personSelect = { id: true, firstName: true, lastName: true, email: true, company: { select: { name: true } } } as const;
+  const firmSelect = { id: true, name: true, _count: { select: { contacts: { where: live } } } } as const;
+  const firmWhere = (name: object) => ({ name, contacts: { some: live } });
+  const [starts, anywhere, firmStarts, firmWord, firmAnywhere] = await Promise.all([
+    prisma.contact.findMany({ where: personWhere("startsWith"), select: personSelect, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], take: 25 }),
+    prisma.contact.findMany({ where: personWhere("contains"), select: personSelect, orderBy: [{ lastName: "asc" }, { firstName: "asc" }], take: 25 }),
+    prisma.company.findMany({ where: firmWhere({ startsWith: text, mode: ci }), select: firmSelect, orderBy: { name: "asc" }, take: 6 }),
+    prisma.company.findMany({ where: firmWhere({ contains: " " + text, mode: ci }), select: firmSelect, orderBy: { name: "asc" }, take: 6 }),
+    prisma.company.findMany({ where: firmWhere({ contains: text, mode: ci }), select: firmSelect, orderBy: { name: "asc" }, take: 6 }),
   ]);
+  const unique = <T extends { id: string }>(rows: T[]) => [...new Map(rows.map((r) => [r.id, r])).values()];
+  const people = startsFirst(text, unique([...starts, ...anywhere]), (p) => [p.firstName, p.lastName, p.email, p.company?.name]).slice(0, 25);
+  const firms = startsFirst(text, unique([...firmStarts, ...firmWord, ...firmAnywhere]), (c) => [c.name]).slice(0, 6);
   return {
     people: people.map((p) => ({ id: p.id, name: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email!, email: p.email!, company: p.company?.name ?? null })),
-    firms: firms.map((f) => ({ id: f.id, name: f.name, people: f._count.contacts })),
+    firms: firms.map((c) => ({ id: c.id, name: c.name, people: c._count.contacts })),
   };
 }
 
