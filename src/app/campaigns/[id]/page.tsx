@@ -12,6 +12,9 @@ import { BlastCopyEditor } from "./copy-editor";
 import { blastEditable, blastStats } from "@/lib/blasts";
 import { currentUser } from "@/lib/current-user";
 
+/** A run of a blast's send works about three and a half minutes (blast-run.ts); the request may take five. */
+export const maxDuration = 300;
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const c = await prisma.campaign.findUnique({ where: { id }, select: { name: true } }).catch(() => null);

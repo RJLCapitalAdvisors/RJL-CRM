@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { parseList } from "@/lib/taxonomy";
-import { mailConfigured, sendBatch, sendEmail } from "@/lib/mailer";
+import { listSent, mailConfigured, sendBatch, sendEmail } from "@/lib/mailer";
+import { BLAST_RUN_MS, batchFailure, statusAfterRun } from "@/lib/blast-run";
 import { renderForRecipient } from "@/lib/campaign-render";
 import { unsubscribeUrl } from "@/lib/tokens";
 import { logActivity } from "@/lib/activity";
@@ -131,18 +132,40 @@ export async function updateBlast(id: string, input: { name: string; templateId:
 
 const headersFor = (contactId: string) => ({ "List-Unsubscribe": `<${unsubscribeUrl(contactId)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
 
-/** Send every pending recipient of a blast, 100 at a time through Resend's batch endpoint. */
-export async function sendBlast(id: string): Promise<{ sent: number; failed: number; skipped: number }> {
+export type BlastRun = { sent: number; failed: number; skipped: number; left: number; held: number; stopped: string | null; more: boolean };
+
+/**
+ * One run of a blast: people in line, 100 at a time through Resend's batch endpoint, for at most `budgetMs` (see blast-run.ts
+ * for why). A batch is claimed before it is sent (PENDING -> SENDING in one statement), so two runs at once, or a second
+ * press of Send, can never email the same person. `more` says the run ended only because its time was up.
+ */
+export async function sendBlast(id: string, opts?: { budgetMs?: number }): Promise<BlastRun> {
   if (!mailConfigured()) throw new Error("Email sending is not configured (RESEND_API_KEY / MAIL_FROM).");
   const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: { deal: true } });
   await prisma.campaign.update({ where: { id }, data: { status: "SENDING" } });
   const days = parseDays(campaign.followUpDays);
+  const until = Date.now() + (opts?.budgetMs ?? BLAST_RUN_MS);
   let sent = 0, failed = 0, skipped = 0;
+  let stopped: string | null = null;
   const ctx = { ...campaign, deal: campaign.deal as unknown as Record<string, unknown> | null };
-  for (;;) {
-    const batch = await prisma.campaignRecipient.findMany({ where: { campaignId: id, status: "PENDING" }, take: 100, include: { contact: { include: { company: true } } } });
-    if (!batch.length) break;
-    const ready: { r: (typeof batch)[number]; subject: string; html: string }[] = [];
+  const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
+  type Ready = { r: { id: string; contactId: string; contact: { email: string | null; companyId: string | null } }; subject: string; html: string };
+  const markSent = async (rows: Ready[], ids: (string | undefined)[]) => {
+    const now = new Date();
+    const next = days[0] ? new Date(now.getTime() + days[0] * 86_400_000) : null;
+    // everyone at once first: if the request ends here, nobody who was emailed is left looking unsent
+    await prisma.campaignRecipient.updateMany({ where: { id: { in: rows.map((x) => x.r.id) } }, data: { status: "SENT", sentVia: "resend", sentAt: now, lastSentAt: now, nextFollowUpAt: next, error: null } });
+    for (const [i, x] of rows.entries()) {
+      if (ids[i]) await prisma.campaignRecipient.update({ where: { id: x.r.id }, data: { providerId: ids[i] } });
+      await logActivity({ type: "EMAIL", direction: "OUTBOUND", subject: x.subject, body: `Email blast: ${campaign.name}`, contactId: x.r.contactId, companyId: x.r.contact.companyId, occurredAt: now }).catch(() => null);
+    }
+    sent += rows.length;
+  };
+  while (Date.now() < until) {
+    const claimed = await prisma.$queryRaw<{ id: string }[]>`UPDATE "CampaignRecipient" SET status = 'SENDING' WHERE id IN (SELECT id FROM "CampaignRecipient" WHERE "campaignId" = ${id} AND status = 'PENDING' ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED) RETURNING id`;
+    if (!claimed.length) break;
+    const batch = await prisma.campaignRecipient.findMany({ where: { id: { in: claimed.map((c) => c.id) } }, include: { contact: { include: { company: true } } } });
+    const ready: Ready[] = [];
     for (const r of batch) {
       if (!r.contact.email || r.contact.unsubscribed || r.contact.departedAt || r.contact.bounceReason) {
         await prisma.campaignRecipient.update({ where: { id: r.id }, data: { status: r.contact.unsubscribed ? "UNSUBSCRIBED" : "SKIPPED", error: r.contact.bounceReason ? "bounced before" : r.contact.departedAt ? "left the firm" : null } });
@@ -153,29 +176,94 @@ export async function sendBlast(id: string): Promise<{ sent: number; failed: num
       ready.push({ r, subject, html });
     }
     if (!ready.length) continue;
-    try {
-      const ids = await sendBatch(ready.map((x) => ({ to: x.r.contact.email!, subject: x.subject, html: x.html, replyTo: campaign.replyTo ?? undefined, headers: headersFor(x.r.contactId) })));
-      const now = new Date();
-      const next = days[0] ? new Date(now.getTime() + days[0] * 86_400_000) : null;
-      for (const [i, x] of ready.entries()) {
-        await prisma.campaignRecipient.update({ where: { id: x.r.id }, data: { status: "SENT", sentVia: "resend", providerId: ids[i] ?? null, sentAt: now, lastSentAt: now, nextFollowUpAt: next } });
-        await logActivity({ type: "EMAIL", direction: "OUTBOUND", subject: x.subject, body: `Email blast: ${campaign.name}`, contactId: x.r.contactId, companyId: x.r.contact.companyId, occurredAt: now }).catch(() => null);
-        sent++;
+    const message = (x: Ready) => ({ to: x.r.contact.email!, subject: x.subject, html: x.html, replyTo: campaign.replyTo ?? undefined, headers: headersFor(x.r.contactId) });
+    const readyIds = ready.map((x) => x.r.id);
+    let error: string | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await markSent(ready, await sendBatch(ready.map(message)));
+        error = null;
+        break;
+      } catch (e) {
+        error = String(e instanceof Error ? e.message : e).slice(0, 500);
+        if (batchFailure(error).kind !== "busy") break;
+        await pause(2000);
       }
-    } catch (e) {
-      for (const x of ready) await prisma.campaignRecipient.update({ where: { id: x.r.id }, data: { status: "FAILED", error: String(e instanceof Error ? e.message : e).slice(0, 500) } });
-      failed += ready.length;
     }
-    await new Promise((res) => setTimeout(res, 600));
+    if (error) {
+      const why = batchFailure(error);
+      if (why.kind === "refused" || why.kind === "busy") {
+        // nothing was sent: back in line, and the run stops rather than meet the same refusal a batch at a time
+        await prisma.campaignRecipient.updateMany({ where: { id: { in: readyIds } }, data: { status: "PENDING", error: null } });
+        stopped = why.kind === "busy" ? "Resend is taking sends too slowly right now. Nobody in line was emailed; send again in a minute." : why.why;
+        break;
+      }
+      if (why.kind === "unsure") {
+        await prisma.campaignRecipient.updateMany({ where: { id: { in: readyIds } }, data: { error } }); // left SENDING: held
+        stopped = why.why;
+        break;
+      }
+      // something in this batch itself (one bad address refuses all hundred): one at a time, so only that person fails
+      for (const x of ready) {
+        try {
+          const res = await sendEmail(message(x));
+          await markSent([x], [res.id]);
+        } catch (e) {
+          await prisma.campaignRecipient.update({ where: { id: x.r.id }, data: { status: "FAILED", error: String(e instanceof Error ? e.message : e).slice(0, 500) } });
+          failed++;
+        }
+        await pause(550);
+      }
+    }
+    await pause(600);
   }
-  const remaining = await prisma.campaignRecipient.count({ where: { campaignId: id, status: { in: ["PENDING", "FAILED"] } } });
-  await prisma.campaign.update({ where: { id }, data: { status: remaining ? "PARTIAL" : "SENT", sentAt: new Date(), scheduledAt: null } });
-  return { sent, failed, skipped };
+  const rows = await prisma.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: id, status: { in: ["PENDING", "SENDING", "FAILED"] } }, _count: true });
+  const n = (s: string) => rows.find((r) => r.status === s)?._count ?? 0;
+  const status = statusAfterRun({ left: n("PENDING"), held: n("SENDING"), failed: n("FAILED"), stopped: Boolean(stopped) });
+  await prisma.campaign.update({ where: { id }, data: { status, scheduledAt: null, ...(status === "SENDING" ? {} : { sentAt: new Date() }) } });
+  return { sent, failed, skipped, left: n("PENDING"), held: n("SENDING"), stopped, more: status === "SENDING" };
 }
 
-/** Blasts whose time has come. */
+/**
+ * People held mid-send (it is not known whether Resend took their batch): look in Resend's own list of what it accepted since
+ * the blast was made. There: they are sent. Not there: back in line. Never run while a send of this blast is working.
+ */
+export async function settleHeld(id: string): Promise<{ sent: number; back: number }> {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id }, select: { name: true, createdAt: true, followUpDays: true, subject: true } });
+  const held = await prisma.campaignRecipient.findMany({ where: { campaignId: id, status: "SENDING" }, select: { id: true, contactId: true, contact: { select: { email: true, companyId: true } } } });
+  if (!held.length) return { sent: 0, back: 0 };
+  const want = new Map(held.map((h) => [(h.contact.email ?? "").toLowerCase(), h]));
+  const found = new Map<string, { emailId: string; at: Date }>();
+  let after: string | undefined;
+  for (let page = 0; page < 80 && found.size < want.size; page++) {
+    const list = await listSent(after);
+    for (const e of list.rows) {
+      const h = want.get((e.to[0] ?? "").toLowerCase());
+      const at = new Date(e.createdAt);
+      if (h && !found.has(h.id) && at >= campaign.createdAt && !e.subject.startsWith("[TEST]")) found.set(h.id, { emailId: e.id, at });
+    }
+    const last = list.rows[list.rows.length - 1];
+    if (!list.more || !last || new Date(last.createdAt) < campaign.createdAt) break;
+    after = last.id;
+    await new Promise((res) => setTimeout(res, 600));
+  }
+  const days = parseDays(campaign.followUpDays);
+  for (const h of held) {
+    const f = found.get(h.id);
+    if (!f) continue;
+    await prisma.campaignRecipient.update({ where: { id: h.id }, data: { status: "SENT", sentVia: "resend", providerId: f.emailId, sentAt: f.at, lastSentAt: f.at, nextFollowUpAt: days[0] ? new Date(f.at.getTime() + days[0] * 86_400_000) : null, error: null } });
+    await logActivity({ type: "EMAIL", direction: "OUTBOUND", subject: campaign.subject, body: `Email blast: ${campaign.name}`, contactId: h.contactId, companyId: h.contact.companyId, occurredAt: f.at }).catch(() => null);
+  }
+  const back = await prisma.campaignRecipient.updateMany({ where: { campaignId: id, status: "SENDING" }, data: { status: "PENDING", error: null } });
+  const rows = await prisma.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: id, status: { in: ["PENDING", "FAILED"] } }, _count: true });
+  const n = (s: string) => rows.find((r) => r.status === s)?._count ?? 0;
+  await prisma.campaign.update({ where: { id }, data: { status: statusAfterRun({ left: n("PENDING"), held: 0, failed: n("FAILED"), stopped: true }) } });
+  return { sent: found.size, back: back.count };
+}
+
+/** Blasts whose time has come, and blasts left part way with people still in line (the page that was sending them was closed). */
 export async function sendDueBlasts(): Promise<number> {
-  const due = await prisma.campaign.findMany({ where: { status: "SCHEDULED", scheduledAt: { lte: new Date() } }, select: { id: true } });
+  const due = await prisma.campaign.findMany({ where: { OR: [{ status: "SCHEDULED", scheduledAt: { lte: new Date() } }, { mode: "BLAST", status: "SENDING", recipients: { some: { status: "PENDING" } } }] }, select: { id: true } });
   for (const c of due) await sendBlast(c.id).catch((e) => console.error("blast send failed", c.id, e));
   return due.length;
 }
@@ -230,7 +318,7 @@ export async function blastStats(id: string) {
   const rows = await prisma.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: id }, _count: true });
   const n = (s: string) => rows.find((r) => r.status === s)?._count ?? 0;
   const followUps = await prisma.campaignRecipient.aggregate({ where: { campaignId: id }, _sum: { followUpsSent: true } });
-  return { total: rows.reduce((a, r) => a + r._count, 0), pending: n("PENDING"), sent: n("SENT") + n("OPENED") + n("CLICKED") + n("REPLIED"), opened: n("OPENED") + n("CLICKED"), replied: n("REPLIED"), unsubscribed: n("UNSUBSCRIBED"), bounced: n("BOUNCED"), failed: n("FAILED"), skipped: n("SKIPPED"), followUps: followUps._sum.followUpsSent ?? 0 };
+  return { total: rows.reduce((a, r) => a + r._count, 0), pending: n("PENDING"), held: n("SENDING"), sent: n("SENT") + n("OPENED") + n("CLICKED") + n("REPLIED"), opened: n("OPENED") + n("CLICKED"), replied: n("REPLIED"), unsubscribed: n("UNSUBSCRIBED"), bounced: n("BOUNCED"), failed: n("FAILED"), skipped: n("SKIPPED"), followUps: followUps._sum.followUpsSent ?? 0 };
 }
 
 let lastKick = 0;

@@ -211,7 +211,8 @@ export async function sendCampaign(id: string) {
 }
 
 // ---------- blasts (segments, schedule, follow-ups) ----------
-import { blastStats, cancelScheduleFor, createBlast, scheduleBlast, segmentContacts, sendBlast, sendTestBlast, updateBlast, type Segment } from "@/lib/blasts";
+import { blastStats, cancelScheduleFor, createBlast, scheduleBlast, segmentContacts, sendBlast, settleHeld, sendTestBlast, updateBlast, type Segment } from "@/lib/blasts";
+import { runNote } from "@/lib/blast-run";
 import { currentUser } from "@/lib/current-user";
 import { startsFirst } from "@/lib/search-rank";
 
@@ -294,11 +295,21 @@ export async function cancelScheduleAction(id: string) {
   revalidatePath("/campaigns");
 }
 
-export async function sendBlastNowAction(id: string): Promise<string> {
+/** One run of the blast's send (see blast-run.ts). `more` asks the send page to call again; it does, until nobody is left. */
+export async function sendBlastNowAction(id: string): Promise<{ note: string; more: boolean; left: number }> {
   const r = await sendBlast(id).catch((e) => ({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }));
   revalidatePath(`/campaigns/${id}`);
   revalidatePath("/campaigns");
-  return "error" in r ? r.error : `Sent ${r.sent}, failed ${r.failed}, skipped ${r.skipped}.`;
+  return "error" in r ? { note: r.error, more: false, left: 0 } : { note: runNote(r), more: r.more, left: r.left };
+}
+
+/** People held mid-send are looked up in Resend's own list: there, they are sent; not there, they go back in line. */
+export async function settleHeldBlastAction(id: string): Promise<string> {
+  const r = await settleHeld(id).catch((e) => ({ error: String(e instanceof Error ? e.message : e).slice(0, 200) }));
+  revalidatePath(`/campaigns/${id}`);
+  revalidatePath("/campaigns");
+  if ("error" in r) return r.error;
+  return `${r.sent.toLocaleString("en-US")} had already been sent and are marked sent. ${r.back ? `${r.back.toLocaleString("en-US")} had not, and are back in line: press Send now.` : "Nobody is left held."}`;
 }
 
 export async function sendTestBlastAction(id: string) {

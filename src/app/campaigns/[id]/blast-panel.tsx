@@ -2,19 +2,35 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { cancelScheduleAction, scheduleBlastAction, sendBlastNowAction, sendTestBlastAction } from "../actions";
+import { cancelScheduleAction, scheduleBlastAction, sendBlastNowAction, sendTestBlastAction, settleHeldBlastAction } from "../actions";
 
-type Stats = { total: number; pending: number; sent: number; opened: number; replied: number; unsubscribed: number; bounced: number; failed: number; skipped: number; followUps: number };
+type Stats = { total: number; pending: number; held: number; sent: number; opened: number; replied: number; unsubscribed: number; bounced: number; failed: number; skipped: number; followUps: number };
 
-/** The blast's controls: numbers at a glance, schedule or send now, a test to yourself. */
+/**
+ * The blast's controls: numbers at a glance, schedule or send now, a test to yourself. A big blast goes out in runs of a few
+ * minutes (the live site ends a request at five): Send now keeps asking for the next run until nobody is left, and a blast
+ * left part way (the page was closed) offers "Keep sending". People held mid-send are checked against Resend, never resent blind.
+ */
 export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stats, myEmail }: { campaignId: string; status: string; scheduledAt: string | null; followUpDays: string | null; stats: Stats; myEmail: string | null }) {
   const [pending, start] = useTransition();
   const [note, setNote] = useState<string | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
   const [at, setAt] = useState(() => (scheduledAt ? scheduledAt.slice(0, 16) : ""));
   const router = useRouter();
   const done = () => {
     router.refresh();
   };
+  const sendAll = () =>
+    start(async () => {
+      // one run after another; forty runs is far more than any list needs and stops a loop that is getting nowhere
+      for (let run = 0; run < 40; run++) {
+        const r = await sendBlastNowAction(campaignId);
+        setNote(r.note);
+        setLeft(r.more ? r.left : null);
+        router.refresh();
+        if (!r.more) break;
+      }
+    });
   const tile = (label: string, n: number, tone = "") => (
     <div className={`rounded-md border border-line px-3 py-2 ${tone}`}>
       <div className="text-lg font-semibold leading-tight">{n.toLocaleString()}</div>
@@ -22,6 +38,7 @@ export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stat
     </div>
   );
   const localAt = scheduledAt ? new Date(scheduledAt).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+  const working = pending && left !== null ? `Sending… ${left.toLocaleString()} to go. Keep this page open.` : pending ? "Working…" : null;
   return (
     <div className="mx-8 mt-6 space-y-3">
       <div className="grid grid-cols-4 gap-2 md:grid-cols-8">
@@ -50,8 +67,15 @@ export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stat
             <button type="button" className="btn-secondary" disabled={pending || !at} onClick={() => start(async () => { await scheduleBlastAction(campaignId, new Date(at).toISOString()); setNote("Scheduled."); done(); })}>
               Schedule
             </button>
-            <button type="button" className="btn-primary" disabled={pending || stats.pending === 0} onClick={() => { if (window.confirm(`Send now to ${stats.pending.toLocaleString()} people?`)) start(async () => { const r = await sendBlastNowAction(campaignId); setNote(r); done(); }); }}>
-              {pending ? "Working…" : `Send now to ${stats.pending.toLocaleString()}`}
+            <button type="button" className="btn-primary" disabled={pending || stats.pending === 0} onClick={() => { if (window.confirm(`Send now to ${stats.pending.toLocaleString()} people?`)) sendAll(); }}>
+              {working ?? `Send now to ${stats.pending.toLocaleString()}`}
+            </button>
+          </>
+        ) : status === "SENDING" && stats.pending > 0 ? (
+          <>
+            <span className="text-muted">{pending ? "" : `Part way: ${stats.pending.toLocaleString()} people are still in line.`}</span>
+            <button type="button" className="btn-primary" disabled={pending} onClick={sendAll}>
+              {working ?? `Keep sending to ${stats.pending.toLocaleString()}`}
             </button>
           </>
         ) : (
@@ -64,6 +88,16 @@ export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stat
           </button>
         )}
       </div>
+      {stats.held > 0 && !(pending && left !== null) && !(status === "SENDING" && stats.pending > 0) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>
+            <b>{stats.held.toLocaleString()} held.</b> A send to them was interrupted, so it is not known whether their email went. They are not emailed again until checked.
+          </span>
+          <button type="button" className="btn-secondary" disabled={pending} onClick={() => start(async () => { setNote(await settleHeldBlastAction(campaignId)); done(); })}>
+            Check them with Resend
+          </button>
+        </div>
+      )}
       {note && <div className="text-sm text-muted">{note}</div>}
     </div>
   );
