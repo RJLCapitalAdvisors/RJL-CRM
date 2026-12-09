@@ -219,6 +219,37 @@ export async function countSegmentAction(seg: Segment): Promise<{ total: number;
   return { total: rows.length, sample: rows.slice(0, 4).map((r) => r.company ?? r.name) };
 }
 
+/**
+ * The "Keep off this blast" box: people with an email who could be on a blast, by name, email or firm, and the firms whose name
+ * matches (to keep everyone there off in one click). Every word typed has to match something about the person.
+ */
+export async function searchBlastPeopleAction(q: string): Promise<{ people: { id: string; name: string; email: string; company: string | null }[]; firms: { id: string; name: string; people: number }[] }> {
+  const text = q.trim().slice(0, 80);
+  if (text.length < 2) return { people: [], firms: [] };
+  const ci = "insensitive" as const;
+  const live = { email: { not: null }, unsubscribed: false, departedAt: null, bounceReason: null };
+  const words = text.split(/\s+/).slice(0, 4);
+  const [people, firms] = await Promise.all([
+    prisma.contact.findMany({
+      where: { ...live, AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: ci } }, { lastName: { contains: w, mode: ci } }, { email: { contains: w, mode: ci } }, { company: { name: { contains: w, mode: ci } } }] })) },
+      select: { id: true, firstName: true, lastName: true, email: true, company: { select: { name: true } } },
+      orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      take: 25,
+    }),
+    prisma.company.findMany({ where: { name: { contains: text, mode: ci }, contacts: { some: live } }, select: { id: true, name: true, _count: { select: { contacts: { where: live } } } }, orderBy: { name: "asc" }, take: 4 }),
+  ]);
+  return {
+    people: people.map((p) => ({ id: p.id, name: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email!, email: p.email!, company: p.company?.name ?? null })),
+    firms: firms.map((f) => ({ id: f.id, name: f.name, people: f._count.contacts })),
+  };
+}
+
+/** Everyone at a firm who could be on a blast, for "Everyone at" in the Keep off box. */
+export async function blastFirmPeopleAction(companyId: string): Promise<{ id: string; name: string; company: string | null }[]> {
+  const rows = await prisma.contact.findMany({ where: { companyId, email: { not: null }, unsubscribed: false, departedAt: null, bounceReason: null }, select: { id: true, firstName: true, lastName: true, email: true, company: { select: { name: true } } }, take: 500 });
+  return rows.map((p) => ({ id: p.id, name: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email!, company: p.company?.name ?? null }));
+}
+
 export async function createBlastAction(input: { name: string; templateId: string; segment: Segment; scheduledAt: string | null; followUpDays: number[]; copy?: { subject: string; bodyHtml: string } | null }) {
   const me = await currentUser();
   let id: string;

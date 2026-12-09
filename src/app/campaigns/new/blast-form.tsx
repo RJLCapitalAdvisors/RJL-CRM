@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { countSegmentAction, createBlastAction } from "../actions";
 import { BlastEditor, type BlastCopy } from "@/components/blast-editor";
 import { BLAST_AUDIENCES, NO_CLASS, type BlastAudience } from "@/lib/blast-audience";
+import { KeepOff, type KeptOff } from "./keep-off";
 
 type Template = { id: string; name: string; subject: string; bodyHtml: string };
 
@@ -15,6 +16,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
   const first = templates.find((t) => t.id === initialTemplateId) ?? templates[0];
   const [audience, setAudience] = useState<BlastAudience>("Investor");
   const [classes, setClasses] = useState<string[]>([]);
+  const [keptOff, setKeptOff] = useState<KeptOff[]>([]); // people not to receive this one blast (Dec 9, 2026)
   const [templateId, setTemplateId] = useState(first?.id ?? "");
   const [copy, setCopy] = useState<BlastCopy>({ subject: first?.subject ?? "", bodyHtml: first?.bodyHtml ?? "" });
   const [name, setName] = useState("");
@@ -32,7 +34,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(() => {
-      countSegmentAction({ audience, assetClasses: classes }).then((r) => {
+      countSegmentAction({ audience, assetClasses: classes, exclude: keptOff.map((k) => k.id) }).then((r) => {
         if (!cancelled) setCount(r);
       });
     }, 250);
@@ -40,7 +42,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
       cancelled = true;
       clearTimeout(t);
     };
-  }, [audience, classes]);
+  }, [audience, classes, keptOff]);
 
   const tpl = templates.find((t) => t.id === templateId);
   const pickTemplate = (id: string) => {
@@ -52,7 +54,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
   const submit = () => {
     setError(null);
     start(async () => {
-      const r = await createBlastAction({ name: name.trim() || `${tpl?.name ?? "Blast"} to ${audienceLabel}${classes.length ? ` (${classes.join(", ")})` : ""}`, templateId, segment: { audience, assetClasses: classes }, scheduledAt: when === "later" ? new Date(at).toISOString() : null, followUpDays: followUps ? days.split(/[,\s]+/).map(Number).filter((n) => n > 0) : [], copy });
+      const r = await createBlastAction({ name: name.trim() || `${tpl?.name ?? "Blast"} to ${audienceLabel}${classes.length ? ` (${classes.join(", ")})` : ""}`, templateId, segment: { audience, assetClasses: classes, exclude: keptOff.map((k) => k.id) }, scheduledAt: when === "later" ? new Date(at).toISOString() : null, followUpDays: followUps ? days.split(/[,\s]+/).map(Number).filter((n) => n > 0) : [], copy });
       if (r && "error" in r) setError(r.error);
     });
   };
@@ -94,6 +96,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
               <span className="text-muted">Counting…</span>
             )}
           </div>
+          <KeepOff value={keptOff} onChange={setKeptOff} />
         </div>
 
         <div className="card p-4">
@@ -151,6 +154,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
             <>
               <b>{count.total.toLocaleString()}</b> {audienceLabel}
               {classes.length ? ` in ${classes.join(", ")}` : ""}
+              {keptOff.length > 0 && <span className="text-muted"> · {keptOff.length} kept off</span>}
               {count.sample.length > 0 && <span className="text-muted"> · e.g. {count.sample.join(", ")}</span>}
             </>
           ) : (

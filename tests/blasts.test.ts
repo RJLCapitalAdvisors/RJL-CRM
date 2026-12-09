@@ -46,3 +46,9 @@ test("asset classes on a blast: Undefined keeps the firms with none on file", as
   assert.ok(inClasses([], [NO_CLASS]) && !inClasses(["Retail"], [NO_CLASS]) && !inClasses(["Asset agnostic"], [NO_CLASS])); // Undefined alone: only the firms with none
   assert.ok(inClasses(["Asset agnostic"], ["Multifamily"])); // agnostic on file matches any class
 });
+
+test("a blast's audience remembers who was kept off it", async () => {
+  const { parseSegment } = await import("../src/lib/blasts");
+  assert.deepEqual(parseSegment(JSON.stringify({ audience: "Sponsor", assetClasses: ["Retail"], exclude: ["c1", 7, "c2"] })), { audience: "Sponsor", assetClasses: ["Retail"], exclude: ["c1", "c2"] });
+  assert.deepEqual(parseSegment(JSON.stringify({ audience: "Investor", assetClasses: [] })).exclude, []); // a blast made before this has nobody kept off
+});

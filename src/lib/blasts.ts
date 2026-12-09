@@ -14,7 +14,8 @@ import { logActivity } from "@/lib/activity";
 
 import { audienceRoles, inClasses, type BlastAudience } from "@/lib/blast-audience";
 export { BLAST_AUDIENCES, audienceRoles, type BlastAudience } from "@/lib/blast-audience";
-export type Segment = { audience: BlastAudience; assetClasses: string[] };
+/** `exclude`: contact ids kept off this one blast (Dec 9, 2026); they stay on the lists for every other blast. */
+export type Segment = { audience: BlastAudience; assetClasses: string[]; exclude?: string[] };
 export type SegmentRow = { id: string; email: string; name: string; company: string | null; companyId: string | null };
 
 const INTERNAL = /@(rjlcapadvisors|rjlequities)\.com$/i;
@@ -38,9 +39,13 @@ export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
     orderBy: [{ company: { name: "asc" } }, { lastName: "asc" }],
   });
   const seen = new Set<string>();
+  const keptOff = new Set(seg.exclude ?? []);
+  // the same address on a second contact record is kept off too
+  const keptOffEmails = new Set(contacts.filter((c) => keptOff.has(c.id)).map((c) => c.email!.toLowerCase()));
   const out: SegmentRow[] = [];
   for (const c of contacts) {
     const email = c.email!.toLowerCase();
+    if (keptOff.has(c.id) || keptOffEmails.has(email)) continue;
     if (!blastAddressOk(email) || seen.has(email)) continue;
     // asset classes live on the company criteria for investors and sponsors alike (sponsors get theirs from their website); a firm
     // with none on file is in only when Undefined is picked (until Dec 8, 2026 investors with none were always in and sponsors never)
@@ -54,7 +59,7 @@ export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
 export const parseSegment = (s: string | null | undefined): Segment => {
   try {
     const j = JSON.parse(s ?? "{}") as Partial<Segment>;
-    return { audience: j.audience === "Investor" || j.audience === "Sponsor" || j.audience === "Both" ? j.audience : "All", assetClasses: Array.isArray(j.assetClasses) ? j.assetClasses : [] };
+    return { audience: j.audience === "Investor" || j.audience === "Sponsor" || j.audience === "Both" ? j.audience : "All", assetClasses: Array.isArray(j.assetClasses) ? j.assetClasses : [], exclude: Array.isArray(j.exclude) ? j.exclude.filter((x): x is string => typeof x === "string") : [] };
   } catch {
     return { audience: "All", assetClasses: [] };
   }
