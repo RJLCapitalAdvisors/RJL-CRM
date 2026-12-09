@@ -1,3 +1,4 @@
+import { NOT_LIVE, sendsFromLiveSite } from "@/lib/blast-run";
 import { prisma } from "@/lib/db";
 import { ilMerge } from "@/lib/il-merge";
 import { mailConfigured, sendBatch, sendEmail } from "@/lib/mailer";
@@ -68,6 +69,7 @@ export async function createIlBlast(input: { name: string; subject: string; body
 /** Send every pending recipient, 100 at a time through Resend. From the RJL Israel sender when one is set (IL_MAIL_FROM), else the company sender. */
 export async function sendIlBlast(id: string): Promise<{ sent: number; failed: number; skipped: number }> {
   if (!mailConfigured()) throw new Error("Email sending is not configured (RESEND_API_KEY / MAIL_FROM).");
+  if (!sendsFromLiveSite(process.env.APP_URL)) throw new Error(NOT_LIVE);
   const campaign = await prisma.ilCampaign.findUniqueOrThrow({ where: { id } });
   await prisma.ilCampaign.update({ where: { id }, data: { status: "SENDING" } });
   const from = process.env.IL_MAIL_FROM || undefined;

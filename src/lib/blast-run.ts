@@ -45,3 +45,20 @@ export function runNote(r: { sent: number; failed: number; skipped: number; left
   if (r.held) parts.push(`${n(r.held)} held`);
   return `${parts.join(", ")}.${r.stopped ? ` ${r.stopped}` : ""}`;
 }
+
+/**
+ * Is this server the live site? A blast's pictures and its unsubscribe link point back at the CRM by APP_URL. On Dec 9, 2026
+ * a preview server on the laptop (APP_URL http://localhost:3000) picked up the live blast from a dashboard load and sent a
+ * batch of 100 whose pictures and unsubscribe link were dead. A server that is not the live site never sends a blast or a
+ * follow-up, whatever asks it to.
+ */
+export function sendsFromLiveSite(appUrl: string | undefined): boolean {
+  try {
+    const u = new URL(appUrl ?? "");
+    return u.protocol === "https:" && !/^(localhost$|127\.|0\.0\.0\.0$|\[)/.test(u.hostname) && !u.hostname.endsWith(".local");
+  } catch {
+    return false;
+  }
+}
+
+export const NOT_LIVE = "This server is not the live site (its APP_URL is not the site's address), so the pictures and the unsubscribe link in the email would be dead. Blasts are sent from the live site only.";

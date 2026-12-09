@@ -34,3 +34,10 @@ test("Resend's times are read the same everywhere, and a time that cannot be rea
   assert.equal(resendTime("2026-12-09T19:18:12.000Z").toISOString(), "2026-12-09T19:18:12.000Z");
   assert.throws(() => resendTime("yesterday"));
 });
+
+test("only the live site sends a blast: a laptop's server would send dead pictures and a dead unsubscribe link", async () => {
+  const { sendsFromLiveSite } = await import("../src/lib/blast-run");
+  assert.ok(sendsFromLiveSite("https://crm.example.com"));
+  assert.ok(sendsFromLiveSite("https://crm.example.com/"));
+  for (const url of ["http://localhost:3000", "https://localhost:3000", "http://127.0.0.1:3123", "http://crm.example.com", "", undefined, "not a url"]) assert.ok(!sendsFromLiveSite(url), String(url));
+});

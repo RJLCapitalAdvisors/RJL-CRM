@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { parseList } from "@/lib/taxonomy";
 import { listSent, mailConfigured, sendBatch, sendEmail } from "@/lib/mailer";
-import { BLAST_RUN_MS, batchFailure, statusAfterRun } from "@/lib/blast-run";
+import { BLAST_RUN_MS, NOT_LIVE, batchFailure, sendsFromLiveSite, statusAfterRun } from "@/lib/blast-run";
 import { renderForRecipient } from "@/lib/campaign-render";
 import { unsubscribeUrl } from "@/lib/tokens";
 import { logActivity } from "@/lib/activity";
@@ -141,6 +141,7 @@ export type BlastRun = { sent: number; failed: number; skipped: number; left: nu
  */
 export async function sendBlast(id: string, opts?: { budgetMs?: number }): Promise<BlastRun> {
   if (!mailConfigured()) throw new Error("Email sending is not configured (RESEND_API_KEY / MAIL_FROM).");
+  if (!sendsFromLiveSite(process.env.APP_URL)) throw new Error(NOT_LIVE);
   const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: { deal: true } });
   await prisma.campaign.update({ where: { id }, data: { status: "SENDING" } });
   const days = parseDays(campaign.followUpDays);
@@ -270,7 +271,7 @@ export async function sendDueBlasts(): Promise<number> {
 
 /** Nobody answered in N days: the same email again, as a reply on the same subject, until they answer or the steps run out. */
 export async function runFollowUps(): Promise<{ followedUp: number; replied: number }> {
-  if (!mailConfigured()) return { followedUp: 0, replied: 0 };
+  if (!mailConfigured() || !sendsFromLiveSite(process.env.APP_URL)) return { followedUp: 0, replied: 0 };
   const due = await prisma.campaignRecipient.findMany({ where: { nextFollowUpAt: { lte: new Date() }, repliedAt: null, status: { in: ["SENT", "OPENED", "CLICKED"] } }, include: { contact: { include: { company: true } }, campaign: { include: { deal: true } } }, take: 400 });
   let followedUp = 0, replied = 0;
   for (const r of due) {
@@ -307,6 +308,7 @@ export async function runFollowUps(): Promise<{ followedUp: number; replied: num
 
 /** One email to yourself with the blast exactly as the first recipient would get it. */
 export async function sendTestBlast(id: string, toEmail: string): Promise<void> {
+  if (!sendsFromLiveSite(process.env.APP_URL)) throw new Error(NOT_LIVE);
   const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: { deal: true, recipients: { take: 1, include: { contact: { include: { company: true } } } } } });
   const r = campaign.recipients[0];
   const fake = { contactId: r?.contactId ?? "test", openingLine: null, bodyOverride: null, contact: r?.contact ?? { firstName: "Test", lastName: "Recipient", email: toEmail, company: null } };
@@ -324,7 +326,7 @@ export async function blastStats(id: string) {
 let lastKick = 0;
 /** From page loads: anything due goes out; anyone quiet gets their follow-up. Cheap when nothing is due. */
 export function kickBlasts(minMinutes = 5) {
-  if (!mailConfigured() || Date.now() - lastKick < minMinutes * 60_000) return;
+  if (!mailConfigured() || !sendsFromLiveSite(process.env.APP_URL) || Date.now() - lastKick < minMinutes * 60_000) return;
   lastKick = Date.now();
   const run = async () => {
     await sendDueBlasts().catch(() => 0);

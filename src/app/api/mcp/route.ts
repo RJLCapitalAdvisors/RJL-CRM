@@ -87,6 +87,13 @@ const TOOLS = [
   },
 ];
 
+/**
+ * Every tool here only reads, and says so (Dec 9, 2026). Without this a client assumes a tool can make changes: Claude chat,
+ * under an organization rule that asks for approval of "a connector tool that can make changes", asked Jonathan to approve
+ * every lookup. A tool that writes, if one is ever added, must not carry this.
+ */
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+
 const lim = (v: unknown, d = 25) => Math.min(100, Math.max(1, Number(v) || d));
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const money = (v: number | null) => (v == null ? null : `$${Math.round(v).toLocaleString("en-US")}`);
@@ -253,7 +260,7 @@ export async function POST(req: Request) {
       case "ping":
         return result(m.id, {});
       case "tools/list":
-        return result(m.id, { tools: TOOLS });
+        return result(m.id, { tools: TOOLS.map((t) => ({ ...t, annotations: READ_ONLY })) });
       case "tools/call": {
         const name = String(m.params?.name ?? "");
         const args = (m.params?.arguments as Record<string, unknown>) ?? {};
