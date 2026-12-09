@@ -9,7 +9,7 @@ import { deleteCampaign, markRecipientSent, removeRecipient, sendCampaign, sendO
 import { SendButton } from "./send-button";
 import { BlastPanel } from "./blast-panel";
 import { BlastCopyEditor } from "./copy-editor";
-import { blastStats } from "@/lib/blasts";
+import { blastEditable, blastStats } from "@/lib/blasts";
 import { currentUser } from "@/lib/current-user";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -86,6 +86,11 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         }
         actions={
           <>
+            {blastEditable(campaign) && sent === 0 && (
+              <Link href={`/campaigns/new?edit=${campaign.id}`} className="btn-secondary" title="Back to the page before this one: change the email, who gets it, or who is kept off this blast">
+                ← Back: the email and who gets it
+              </Link>
+            )}
             <a href={`/campaigns/${campaign.id}/export`} className="btn-secondary">
               Export CSV
             </a>
@@ -101,6 +106,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         }
       />
 
+      {str(sp.locked) && <div className="mx-8 mt-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">This one can no longer be changed on the page before: it has already gone out, or it was not made as a blast. To send something different, start a new blast.</div>}
       {campaign.mode === "BLAST" && stats && <BlastPanel campaignId={campaign.id} status={campaign.status} scheduledAt={campaign.scheduledAt?.toISOString() ?? null} followUpDays={campaign.followUpDays} stats={stats} myEmail={me?.email ?? null} />}
 
       {!configured && !outreach && (

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { Building2, Users, KanbanSquare, LayoutDashboard, Mail, FileText, Search, ClipboardList, Settings, MessageSquare, Home, ListChecks, BookOpen, Table2, Inbox, Map, Trash2, Coins, Sparkles, Calculator } from "lucide-react";
+import { Building2, Users, KanbanSquare, LayoutDashboard, Mail, FileText, Search, ClipboardList, Settings, MessageSquare, Home, ListChecks, BookOpen, Table2, Inbox, Map, Trash2, Coins, Sparkles, Calculator, PenLine, Send } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 import { ClaudeMeter } from "@/components/claude-meter";
 import { DealContextNav } from "@/components/deal-context-nav";
@@ -141,6 +141,11 @@ function Nav({ items, dealSteps = false, apartmentSteps = false, propertySteps =
             {n.label}
           </NavLink>
           {dealSteps && n.href === "/templates" && <TemplatesSubnav />}
+          {dealSteps && n.href === "/campaigns" && (
+            <Suspense fallback={null}>
+              <BlastSubnav />
+            </Suspense>
+          )}
           {dealSteps && n.href === "/settings" && <SettingsSubnav />}
           {dealSteps && n.href === "/deals" && (
             <Suspense fallback={null}>
@@ -180,6 +185,40 @@ function Nav({ items, dealSteps = false, apartmentSteps = false, propertySteps =
         </div>
       ))}
     </nav>
+  );
+}
+
+/**
+ * Under Email blasts: the two pages of a blast, so it is plain which one is open (Jonathan, Dec 9, 2026). Page one is the email
+ * and who gets it; page two is the send page. From page two, page one reopens that blast to change it; from a new blast, page two
+ * is greyed until the draft exists. Past blasts shows neither as open.
+ */
+function BlastSubnav() {
+  const pathname = usePathname();
+  const sp = useSearchParams();
+  if (!pathname.startsWith("/campaigns")) return null;
+  const onBuild = pathname === "/campaigns/new";
+  const sendId = !onBuild && pathname !== "/campaigns" ? pathname.split("/")[2] ?? null : null;
+  const id = sendId ?? (onBuild ? sp.get("edit") : null);
+  const row = "flex items-center gap-2 rounded px-2 py-1 text-xs";
+  return (
+    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+      <Link href={id ? `/campaigns/new?edit=${id}` : "/campaigns/new"} className={`${row} ${onBuild ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`} aria-current={onBuild ? "step" : undefined}>
+        <PenLine className="h-3.5 w-3.5" />
+        1. The email and who gets it
+      </Link>
+      {id ? (
+        <Link href={`/campaigns/${id}`} className={`${row} ${sendId ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`} aria-current={sendId ? "step" : undefined}>
+          <Send className="h-3.5 w-3.5" />
+          2. Send
+        </Link>
+      ) : (
+        <span className={`${row} cursor-default text-muted opacity-60`} title="Opens once the draft is created or scheduled on page one">
+          <Send className="h-3.5 w-3.5" />
+          2. Send
+        </span>
+      )}
+    </div>
   );
 }
 

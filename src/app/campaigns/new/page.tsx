@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { blastEditable, parseDays, parseSegment } from "@/lib/blasts";
 import { prisma } from "@/lib/db";
 import { ASSET_CLASSES } from "@/lib/taxonomy";
 import { PageHeader, Empty } from "@/components/ui";
@@ -21,6 +23,47 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
     prisma.emailTemplate.findMany({ where: { kind: "BLAST", workspace: "CA", NOT: { name: { startsWith: "(archived)" } } }, orderBy: { name: "asc" }, select: { id: true, name: true, subject: true, bodyHtml: true, updatedAt: true, _count: { select: { campaigns: true } } } }),
     currentUser(),
   ]);
+  // ?edit=<blast>: back from the send page, to change the email, who gets it or who is kept off (only before anything has gone out)
+  const editId = Array.isArray(sp.edit) ? sp.edit[0] : sp.edit;
+  const draft = editId ? await prisma.campaign.findUnique({ where: { id: editId }, select: { id: true, name: true, mode: true, status: true, subject: true, bodyHtml: true, segment: true, scheduledAt: true, followUpDays: true, templateId: true } }) : null;
+  if (draft && templates.length) {
+    if (!blastEditable(draft)) redirect(`/campaigns/${draft.id}?locked=1`);
+    const seg = parseSegment(draft.segment);
+    const off = seg.exclude?.length ? await prisma.contact.findMany({ where: { id: { in: seg.exclude } }, select: { id: true, firstName: true, lastName: true, email: true, company: { select: { name: true } } } }) : [];
+    const from = process.env.MAIL_FROM ?? "RJL Capital Advisors";
+    return (
+      <>
+        <PageHeader
+          title="Email blast: the email and who gets it"
+          subtitle={`Changing "${draft.name}". Nothing has gone out yet. Save to go back to the send page.`}
+          actions={
+            <Link href={`/campaigns/${draft.id}`} className="btn-secondary">
+              To the send page without saving
+            </Link>
+          }
+        />
+        <div className="px-8 py-6">
+          <BlastForm
+            templates={templates.map((t) => ({ id: t.id, name: t.name, subject: t.subject, bodyHtml: t.bodyHtml }))}
+            initialTemplateId={templates.some((t) => t.id === draft.templateId) ? draft.templateId! : templates[0].id}
+            assetClasses={[...ASSET_CLASSES]}
+            defaultFrom={me ? `${me.name} (${me.email})` : from}
+            me={me?.email ?? null}
+            editing={{
+              id: draft.id,
+              name: draft.name,
+              audience: seg.audience,
+              classes: seg.assetClasses,
+              keptOff: off.map((p) => ({ id: p.id, name: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email || "No name", company: p.company?.name ?? null })),
+              copy: { subject: draft.subject, bodyHtml: draft.bodyHtml },
+              scheduledAt: draft.scheduledAt?.toISOString() ?? null,
+              followUpDays: parseDays(draft.followUpDays),
+            }}
+          />
+        </div>
+      </>
+    );
+  }
   const chosen = templates.find((t) => t.id === templateId);
   if (chosen) {
     const from = process.env.MAIL_FROM ?? "RJL Capital Advisors";

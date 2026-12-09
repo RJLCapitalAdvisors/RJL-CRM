@@ -211,7 +211,7 @@ export async function sendCampaign(id: string) {
 }
 
 // ---------- blasts (segments, schedule, follow-ups) ----------
-import { blastStats, cancelScheduleFor, createBlast, scheduleBlast, segmentContacts, sendBlast, sendTestBlast, type Segment } from "@/lib/blasts";
+import { blastStats, cancelScheduleFor, createBlast, scheduleBlast, segmentContacts, sendBlast, sendTestBlast, updateBlast, type Segment } from "@/lib/blasts";
 import { currentUser } from "@/lib/current-user";
 
 export async function countSegmentAction(seg: Segment): Promise<{ total: number; sample: string[] }> {
@@ -259,6 +259,18 @@ export async function createBlastAction(input: { name: string; templateId: strin
     return { error: String(e instanceof Error ? e.message : e).slice(0, 200) };
   }
   revalidatePath("/campaigns");
+  redirect(`/campaigns/${id}`);
+}
+
+/** The build page, opened from a blast that has not gone out, saves over it and returns to its send page. */
+export async function updateBlastAction(id: string, input: { name: string; templateId: string; segment: Segment; scheduledAt: string | null; followUpDays: number[]; copy?: { subject: string; bodyHtml: string } | null }) {
+  try {
+    await updateBlast(id, { ...input, scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : null });
+  } catch (e) {
+    return { error: String(e instanceof Error ? e.message : e).slice(0, 200) };
+  }
+  revalidatePath("/campaigns");
+  revalidatePath(`/campaigns/${id}`);
   redirect(`/campaigns/${id}`);
 }
 

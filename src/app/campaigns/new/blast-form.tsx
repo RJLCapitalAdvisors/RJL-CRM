@@ -1,32 +1,39 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { countSegmentAction, createBlastAction } from "../actions";
+import { countSegmentAction, createBlastAction, updateBlastAction } from "../actions";
 import { BlastEditor, type BlastCopy } from "@/components/blast-editor";
 import { BLAST_AUDIENCES, NO_CLASS, type BlastAudience } from "@/lib/blast-audience";
 import { KeepOff, type KeptOff } from "./keep-off";
 
 type Template = { id: string; name: string; subject: string; bodyHtml: string };
+/** A blast that has not gone out, opened from its send page to be changed: the form starts from it and saves over it. */
+type Editing = { id: string; name: string; audience: BlastAudience; classes: string[]; keptOff: KeptOff[]; copy: BlastCopy; scheduledAt: string | null; followUpDays: number[] };
 
 /**
  * New blast, the HubSpot way: the email is the main thing on the page, shown exactly as it will look and editable
  * in place, with a test send at hand. Who gets it, when, and the follow-up cadence sit in the narrow column.
  */
-export function BlastForm({ templates, initialTemplateId, assetClasses, defaultFrom, me }: { templates: Template[]; initialTemplateId?: string; assetClasses: string[]; defaultFrom: string; me: string | null }) {
+export function BlastForm({ templates, initialTemplateId, assetClasses, defaultFrom, me, editing }: { templates: Template[]; initialTemplateId?: string; assetClasses: string[]; defaultFrom: string; me: string | null; editing?: Editing }) {
   const first = templates.find((t) => t.id === initialTemplateId) ?? templates[0];
-  const [audience, setAudience] = useState<BlastAudience>("Investor");
-  const [classes, setClasses] = useState<string[]>([]);
-  const [keptOff, setKeptOff] = useState<KeptOff[]>([]); // people not to receive this one blast (Dec 9, 2026)
+  const [audience, setAudience] = useState<BlastAudience>(editing?.audience ?? "Investor");
+  const [classes, setClasses] = useState<string[]>(editing?.classes ?? []);
+  const [keptOff, setKeptOff] = useState<KeptOff[]>(editing?.keptOff ?? []); // people not to receive this one blast (Dec 9, 2026)
   const [templateId, setTemplateId] = useState(first?.id ?? "");
-  const [copy, setCopy] = useState<BlastCopy>({ subject: first?.subject ?? "", bodyHtml: first?.bodyHtml ?? "" });
-  const [name, setName] = useState("");
-  const [when, setWhen] = useState<"now" | "later">("later");
+  const [copy, setCopy] = useState<BlastCopy>(editing?.copy ?? { subject: first?.subject ?? "", bodyHtml: first?.bodyHtml ?? "" });
+  const [name, setName] = useState(editing?.name ?? "");
+  const [when, setWhen] = useState<"now" | "later">(editing && !editing.scheduledAt ? "now" : "later");
   const [at, setAt] = useState(() => {
+    const p = (n: number) => String(n).padStart(2, "0");
+    if (editing?.scheduledAt) {
+      const s = new Date(editing.scheduledAt);
+      return `${s.getFullYear()}-${p(s.getMonth() + 1)}-${p(s.getDate())}T${p(s.getHours())}:${p(s.getMinutes())}`;
+    }
     const d = new Date(Date.now() + 86_400_000);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}T09:00`;
   });
-  const [followUps, setFollowUps] = useState(false); // off by default (Jonathan, Dec 8, 2026: "This isn't mail merge, this is an email blast")
-  const [days, setDays] = useState("3, 7");
+  const [followUps, setFollowUps] = useState(Boolean(editing?.followUpDays.length)); // off by default (Jonathan, Dec 8, 2026: "This isn't mail merge, this is an email blast")
+  const [days, setDays] = useState(editing?.followUpDays.length ? editing.followUpDays.join(", ") : "3, 7");
   const [count, setCount] = useState<{ total: number; sample: string[] } | null>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +61,8 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
   const submit = () => {
     setError(null);
     start(async () => {
-      const r = await createBlastAction({ name: name.trim() || `${tpl?.name ?? "Blast"} to ${audienceLabel}${classes.length ? ` (${classes.join(", ")})` : ""}`, templateId, segment: { audience, assetClasses: classes, exclude: keptOff.map((k) => k.id) }, scheduledAt: when === "later" ? new Date(at).toISOString() : null, followUpDays: followUps ? days.split(/[,\s]+/).map(Number).filter((n) => n > 0) : [], copy });
+      const payload = { name: name.trim() || `${tpl?.name ?? "Blast"} to ${audienceLabel}${classes.length ? ` (${classes.join(", ")})` : ""}`, templateId, segment: { audience, assetClasses: classes, exclude: keptOff.map((k) => k.id) }, scheduledAt: when === "later" ? new Date(at).toISOString() : null, followUpDays: followUps ? days.split(/[,\s]+/).map(Number).filter((n) => n > 0) : [], copy };
+      const r = editing ? await updateBlastAction(editing.id, payload) : await createBlastAction(payload);
       if (r && "error" in r) setError(r.error);
     });
   };
@@ -139,7 +147,7 @@ export function BlastForm({ templates, initialTemplateId, assetClasses, defaultF
         <div className="card p-4 text-xs text-muted">Sent the way Mailchimp and HubSpot send: through Resend on the company domain, not through your mailbox, so nothing lands in your Sent folder. Replies come to your inbox. Every email carries a one-click unsubscribe; bounces and unsubscribes come off the list by themselves.</div>
         {error && <div className="text-sm text-red-700">{error}</div>}
         <button type="button" className="btn-primary w-full justify-center py-3" disabled={pending || !templateId || !count?.total} onClick={submit}>
-          {pending ? "Creating…" : when === "later" ? `Schedule for ${count?.total.toLocaleString() ?? ""} people` : `Create draft for ${count?.total.toLocaleString() ?? ""} people`}
+          {pending ? "Creating…" : editing ? `Save and go to the send page (${count?.total.toLocaleString() ?? ""} people)` : when === "later" ? `Schedule for ${count?.total.toLocaleString() ?? ""} people` : `Create draft for ${count?.total.toLocaleString() ?? ""} people`}
         </button>
       </div>
 

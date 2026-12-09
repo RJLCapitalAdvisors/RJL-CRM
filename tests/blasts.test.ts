@@ -52,3 +52,10 @@ test("a blast's audience remembers who was kept off it", async () => {
   assert.deepEqual(parseSegment(JSON.stringify({ audience: "Sponsor", assetClasses: ["Retail"], exclude: ["c1", 7, "c2"] })), { audience: "Sponsor", assetClasses: ["Retail"], exclude: ["c1", "c2"] });
   assert.deepEqual(parseSegment(JSON.stringify({ audience: "Investor", assetClasses: [] })).exclude, []); // a blast made before this has nobody kept off
 });
+
+test("a blast can be changed only while it is a draft or scheduled", async () => {
+  const { blastEditable } = await import("../src/lib/blasts");
+  assert.ok(blastEditable({ mode: "BLAST", status: "DRAFT" }) && blastEditable({ mode: "BLAST", status: "SCHEDULED" }));
+  for (const status of ["SENDING", "SENT", "PARTIAL"]) assert.ok(!blastEditable({ mode: "BLAST", status }), status);
+  assert.ok(!blastEditable({ mode: "OUTREACH", status: "DRAFT" })); // the one-at-a-time emails are not blasts
+});

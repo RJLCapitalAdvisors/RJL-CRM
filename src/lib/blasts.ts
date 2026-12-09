@@ -92,6 +92,43 @@ export async function createBlast(input: { name: string; templateId: string; seg
   return campaign.id;
 }
 
+const LOCKED = "This blast has already gone out, so its email and its list can no longer be changed.";
+/** May a blast's email and list still be changed? Only while it is a draft or scheduled, before anything has gone out. */
+export const blastEditable = (c: { mode: string; status: string }) => c.mode === "BLAST" && (c.status === "DRAFT" || c.status === "SCHEDULED");
+
+/**
+ * The build page saved over a blast that has not gone out (Jonathan, Dec 9, 2026: "a back button on the email send page... so I
+ * could edit the do not send"). The email, the audience, who is kept off, the schedule and the follow-ups are replaced, and the
+ * recipients are brought in line with the new audience: people no longer in it come off, new ones are added, the rest are untouched.
+ */
+export async function updateBlast(id: string, input: { name: string; templateId: string; segment: Segment; scheduledAt: Date | null; followUpDays: number[]; copy?: { subject: string; bodyHtml: string } | null }): Promise<void> {
+  const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id }, select: { mode: true, status: true, subject: true, bodyHtml: true, templateId: true } });
+  if (!blastEditable(campaign)) throw new Error(LOCKED);
+  if (await prisma.campaignRecipient.count({ where: { campaignId: id, status: { not: "PENDING" } } })) throw new Error(LOCKED);
+  const template = await prisma.emailTemplate.findUnique({ where: { id: input.templateId }, select: { id: true } });
+  const rows = await segmentContacts(input.segment);
+  const have = new Set((await prisma.campaignRecipient.findMany({ where: { campaignId: id }, select: { contactId: true } })).map((r) => r.contactId));
+  const want = new Set(rows.map((r) => r.id));
+  const off = [...have].filter((c) => !want.has(c));
+  const on = rows.filter((r) => !have.has(r.id));
+  await prisma.campaign.update({
+    where: { id },
+    data: {
+      name: input.name,
+      templateId: template?.id ?? campaign.templateId,
+      subject: input.copy?.subject?.trim() || campaign.subject,
+      bodyHtml: input.copy?.bodyHtml?.trim() || campaign.bodyHtml,
+      roleFilter: input.segment.audience === "All" ? null : input.segment.audience === "Both" ? "Sponsors and investors" : input.segment.audience,
+      segment: JSON.stringify(input.segment),
+      scheduledAt: input.scheduledAt,
+      status: input.scheduledAt ? "SCHEDULED" : "DRAFT",
+      followUpDays: input.followUpDays.join(","),
+    },
+  });
+  for (let i = 0; i < off.length; i += 500) await prisma.campaignRecipient.deleteMany({ where: { campaignId: id, status: "PENDING", contactId: { in: off.slice(i, i + 500) } } });
+  for (let i = 0; i < on.length; i += 500) await prisma.campaignRecipient.createMany({ data: on.slice(i, i + 500).map((r) => ({ campaignId: id, contactId: r.id })), skipDuplicates: true });
+}
+
 const headersFor = (contactId: string) => ({ "List-Unsubscribe": `<${unsubscribeUrl(contactId)}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
 
 /** Send every pending recipient of a blast, 100 at a time through Resend's batch endpoint. */
