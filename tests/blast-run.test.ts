@@ -41,3 +41,10 @@ test("only the live site sends a blast: a laptop's server would send dead pictur
   assert.ok(sendsFromLiveSite("https://crm.example.com/"));
   for (const url of ["http://localhost:3000", "https://localhost:3000", "http://127.0.0.1:3123", "http://crm.example.com", "", undefined, "not a url"]) assert.ok(!sendsFromLiveSite(url), String(url));
 });
+
+test("an automatic reply is not a reply", async () => {
+  const { AUTO_REPLY } = await import("../src/lib/blast-run");
+  const auto = new RegExp(AUTO_REPLY, "i");
+  for (const s of ["Automatic reply: Capital Spotlight", "Auto-Reply: away", "AutoReply", "Out of Office: back Monday", "Out of the office"]) assert.ok(auto.test(s), s);
+  for (const s of ["Re: Capital Spotlight", "RE: out of office space in Dallas", "Interested", ""]) assert.ok(!auto.test(s), s);
+});

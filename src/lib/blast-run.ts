@@ -62,3 +62,9 @@ export function sendsFromLiveSite(appUrl: string | undefined): boolean {
 }
 
 export const NOT_LIVE = "This server is not the live site (its APP_URL is not the site's address), so the pictures and the unsubscribe link in the email would be dead. Blasts are sent from the live site only.";
+
+/** The note logged on a contact who unsubscribes by the link. The blast numbers count it, so the words live in one place. */
+export const UNSUBSCRIBED_NOTE = "Unsubscribed from email via link";
+
+/** Subjects of automatic replies (out of office): mail from the person's mailbox, not from the person. Matched without regard to case. */
+export const AUTO_REPLY = "^\\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office)";

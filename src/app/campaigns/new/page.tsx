@@ -78,7 +78,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
                 Pick a different template
               </Link>
               <Link href="/campaigns?list=1" className="btn-secondary">
-                Past blasts
+                Previous blasts
               </Link>
             </>
           }
@@ -102,7 +102,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
               </button>
             </form>
             <Link href="/campaigns?list=1" className="btn-secondary">
-              Past blasts
+              Previous blasts
             </Link>
           </>
         }

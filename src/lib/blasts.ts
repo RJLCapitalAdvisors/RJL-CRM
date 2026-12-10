@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { parseList } from "@/lib/taxonomy";
 import { listSent, mailConfigured, sendBatch, sendEmail } from "@/lib/mailer";
-import { BLAST_RUN_MS, NOT_LIVE, batchFailure, sendsFromLiveSite, statusAfterRun } from "@/lib/blast-run";
+import { AUTO_REPLY, BLAST_RUN_MS, NOT_LIVE, UNSUBSCRIBED_NOTE, batchFailure, sendsFromLiveSite, statusAfterRun } from "@/lib/blast-run";
 import { renderForRecipient } from "@/lib/campaign-render";
 import { unsubscribeUrl } from "@/lib/tokens";
 import { logActivity } from "@/lib/activity";
@@ -316,11 +316,62 @@ export async function sendTestBlast(id: string, toEmail: string): Promise<void> 
   await sendEmail({ to: toEmail, subject: `[TEST] ${subject}`, html, replyTo: campaign.replyTo ?? undefined });
 }
 
-export async function blastStats(id: string) {
-  const rows = await prisma.campaignRecipient.groupBy({ by: ["status"], where: { campaignId: id }, _count: true });
-  const n = (s: string) => rows.find((r) => r.status === s)?._count ?? 0;
-  const followUps = await prisma.campaignRecipient.aggregate({ where: { campaignId: id }, _sum: { followUpsSent: true } });
-  return { total: rows.reduce((a, r) => a + r._count, 0), pending: n("PENDING"), held: n("SENDING"), sent: n("SENT") + n("OPENED") + n("CLICKED") + n("REPLIED"), opened: n("OPENED") + n("CLICKED"), replied: n("REPLIED"), unsubscribed: n("UNSUBSCRIBED"), bounced: n("BOUNCED"), failed: n("FAILED"), skipped: n("SKIPPED"), followUps: followUps._sum.followUpsSent ?? 0 };
+export type BlastStats = { total: number; pending: number; held: number; sent: number; opened: number; replied: number; autoReplies: number; unsubscribed: number; bounced: number; failed: number; skipped: number; followUps: number };
+
+/**
+ * The numbers for blasts, one row per blast (all of them, or the ones asked for). Counted from what is on file now, so a
+ * blast's page and the Previous blasts list always agree (Dec 10, 2026):
+ *   - sent: Resend took the email (bounces are counted apart);
+ *   - replied: the person has written to us since their copy went out, read from the logged mail, so it is right on blasts
+ *     with no follow-up too (the REPLIED status is only set when a follow-up comes due). Automatic replies (out of office)
+ *     are counted apart and are not replies;
+ *   - unsubscribed: asked off by the link since their copy went out, and still off.
+ * Opens are not counted: open tracking is off at Resend.
+ */
+export async function blastSummaries(ids?: string[]): Promise<Map<string, BlastStats>> {
+  const only = ids ?? [];
+  const where = ids ? { campaignId: { in: ids } } : { campaign: { mode: "BLAST" } };
+  const [byStatus, followUps, live] = await Promise.all([
+    prisma.campaignRecipient.groupBy({ by: ["campaignId", "status"], where, _count: true }),
+    prisma.campaignRecipient.groupBy({ by: ["campaignId"], where, _sum: { followUpsSent: true } }),
+    prisma.$queryRaw<{ id: string; replied: bigint; auto: bigint; unsub: bigint }[]>`
+      SELECT r."campaignId" AS id,
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "Activity" a WHERE a."contactId" = r."contactId" AND a.type = 'EMAIL' AND a.direction = 'INBOUND' AND a."occurredAt" > r."sentAt" AND coalesce(a.subject, '') !~* ${AUTO_REPLY})) AS replied,
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM "Activity" a WHERE a."contactId" = r."contactId" AND a.type = 'EMAIL' AND a.direction = 'INBOUND' AND a."occurredAt" > r."sentAt" AND coalesce(a.subject, '') ~* ${AUTO_REPLY})) AS auto,
+        count(*) FILTER (WHERE k.unsubscribed AND EXISTS (SELECT 1 FROM "Activity" a WHERE a."contactId" = r."contactId" AND a.type = 'NOTE' AND a.body = ${UNSUBSCRIBED_NOTE} AND a."occurredAt" > r."sentAt")) AS unsub
+      FROM "CampaignRecipient" r JOIN "Campaign" c ON c.id = r."campaignId" JOIN "Contact" k ON k.id = r."contactId"
+      WHERE c.mode = 'BLAST' AND r."sentAt" IS NOT NULL AND (cardinality(${only}::text[]) = 0 OR r."campaignId" = ANY(${only}::text[]))
+      GROUP BY 1`,
+  ]);
+  const out = new Map<string, BlastStats>();
+  const row = (id: string) => {
+    if (!out.has(id)) out.set(id, { total: 0, pending: 0, held: 0, sent: 0, opened: 0, replied: 0, autoReplies: 0, unsubscribed: 0, bounced: 0, failed: 0, skipped: 0, followUps: 0 });
+    return out.get(id)!;
+  };
+  for (const s of byStatus) {
+    const r = row(s.campaignId);
+    r.total += s._count;
+    if (s.status === "PENDING") r.pending += s._count;
+    else if (s.status === "SENDING") r.held += s._count;
+    else if (["SENT", "OPENED", "CLICKED", "REPLIED"].includes(s.status)) r.sent += s._count;
+    else if (s.status === "BOUNCED") r.bounced += s._count;
+    else if (s.status === "FAILED") r.failed += s._count;
+    else if (s.status === "SKIPPED") r.skipped += s._count;
+    else if (s.status === "UNSUBSCRIBED") r.unsubscribed += s._count; // asked off before their copy went
+    if (s.status === "OPENED" || s.status === "CLICKED") r.opened += s._count;
+  }
+  for (const f of followUps) row(f.campaignId).followUps = f._sum.followUpsSent ?? 0;
+  for (const l of live) {
+    const r = row(l.id);
+    r.replied = Number(l.replied);
+    r.autoReplies = Number(l.auto);
+    r.unsubscribed += Number(l.unsub);
+  }
+  return out;
+}
+
+export async function blastStats(id: string): Promise<BlastStats> {
+  return (await blastSummaries([id])).get(id) ?? { total: 0, pending: 0, held: 0, sent: 0, opened: 0, replied: 0, autoReplies: 0, unsubscribed: 0, bounced: 0, failed: 0, skipped: 0, followUps: 0 };
 }
 
 let lastKick = 0;

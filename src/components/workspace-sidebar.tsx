@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
-import { Building2, Users, KanbanSquare, LayoutDashboard, Mail, FileText, Search, ClipboardList, Settings, MessageSquare, Home, ListChecks, BookOpen, Table2, Inbox, Map, Trash2, Coins, Sparkles, Calculator, PenLine, Send } from "lucide-react";
+import { Building2, Users, KanbanSquare, LayoutDashboard, Mail, FileText, Search, ClipboardList, Settings, MessageSquare, Home, ListChecks, BookOpen, Table2, Inbox, Map, Trash2, Coins, Sparkles, Calculator, PenLine, Send, History } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 import { ClaudeMeter } from "@/components/claude-meter";
 import { DealContextNav } from "@/components/deal-context-nav";
@@ -191,13 +191,14 @@ function Nav({ items, dealSteps = false, apartmentSteps = false, propertySteps =
 /**
  * Under Email blasts: the two pages of a blast, so it is plain which one is open (Jonathan, Dec 9, 2026). Page one is the email
  * and who gets it; page two is the send page. From page two, page one reopens that blast to change it; from a new blast, page two
- * is greyed until the draft exists. Past blasts shows neither as open.
+ * is greyed until the draft exists. "Previous blasts" under them is the list of every blast with its numbers (Dec 10, 2026).
  */
 function BlastSubnav() {
   const pathname = usePathname();
   const sp = useSearchParams();
   if (!pathname.startsWith("/campaigns")) return null;
   const onBuild = pathname === "/campaigns/new";
+  const onList = pathname === "/campaigns";
   const sendId = !onBuild && pathname !== "/campaigns" ? pathname.split("/")[2] ?? null : null;
   const id = sendId ?? (onBuild ? sp.get("edit") : null);
   const row = "flex items-center gap-2 rounded px-2 py-1 text-xs";
@@ -218,6 +219,10 @@ function BlastSubnav() {
           2. Send
         </span>
       )}
+      <Link href="/campaigns?list=1" className={`${row} ${onList ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`} aria-current={onList ? "page" : undefined}>
+        <History className="h-3.5 w-3.5" />
+        Previous blasts
+      </Link>
     </div>
   );
 }
