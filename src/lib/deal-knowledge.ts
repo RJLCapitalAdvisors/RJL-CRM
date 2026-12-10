@@ -18,6 +18,7 @@ const q = (s: string) => encodeURIComponent(s);
 const IMAGE = /\.(png|jpe?g|gif|bmp|svg|webp)$/i;
 export { STOP, words } from "@/lib/deal-match";
 import { words } from "@/lib/deal-match";
+import { firmSearchWord, returningNames, sameFirm } from "@/lib/returning-deal";
 import { stripDashes } from "@/lib/style";
 
 const SameDeal = z.object({ sameDeal: z.boolean().describe("True only if the email is about this exact deal (same property / same capital raise), not merely a similar deal or the same sponsor."), why: z.string().describe("One short line.") });
@@ -318,6 +319,19 @@ export async function mergeIntoDeal(dealId: string, rawText: string, subject: st
   if (d.unlevered === true && !deal.unlevered) { core.unlevered = true; core.totalDebt = 0; filled++; }
   maybe("summary", d.summary); maybe("propertyAddress", d.propertyAddress); maybe("city", d.city); maybe("state", d.state); maybe("totalEquity", d.totalEquity);
   if (opts.overwrite) { maybe("assetClass", d.assetClass); if (!(deal.strategy === "Recapitalization" && d.strategy === "Acquisitions")) maybe("strategy", d.strategy); /* the extractor reads a recap as Acquisitions: it never undoes a person's Recapitalization */ maybe("executionType", d.executionType); maybe("requestType", d.requestType); maybe("projectedSellout", d.projectedSellout); }
+  if (opts.overwrite) {
+    // the sponsor and the property name are today's too (returning-deal.ts): the deal email opens with both
+    const word = firmSearchWord(d.sponsorName);
+    const firms = word.length >= 3 && !deal.sponsorCompanyId ? await prisma.company.findMany({ where: { name: { contains: word, mode: "insensitive" } }, select: { id: true, name: true }, take: 25 }) : [];
+    const names = returningNames(deal, { propertyName: d.propertyName, sponsorName: d.sponsorName }, firms.find((c) => sameFirm(c.name, d.sponsorName)) ?? null);
+    for (const k of ["propertyName", "sponsorName"] as const) {
+      if (names[k] === undefined) continue;
+      core[k] = names[k];
+      changes.push({ field: k, label: k === "propertyName" ? "Property name" : "Sponsor", from: deal[k], to: names[k] });
+      filled++;
+    }
+    if (names.sponsorCompanyId) core.sponsorCompanyId = names.sponsorCompanyId;
+  }
   const fileNames = (await prisma.dealFile.findMany({ where: { dealId }, select: { name: true } })).map((f) => f.name);
   const reconciled = reconcileDocuments(details as Record<string, string | null | undefined>, fileNames);
   // recomputed ltv/ltc: debt over price and debt over total capitalization follow whatever dollars the merge brought (Jonathan's rule, Sep 16)
