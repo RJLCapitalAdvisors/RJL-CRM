@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { graph, graphConfigured, listAttachments } from "@/lib/graph";
+import { addAttachment, ensureMailFolder, graph, graphConfigured, listAttachments } from "@/lib/graph";
+import { cleanFileName, reachFileProblem, REACH_PART_BYTES } from "@/lib/reach-files";
 import { bestContactForCompany } from "@/lib/engagement";
 import type { DealFile } from "@/lib/send-deal";
 import { stripDashes } from "@/lib/style";
@@ -220,6 +221,83 @@ export async function receiveBrochurePart(opts: { part: number; parts: number; n
   await prisma.setting.delete({ where: { key: UPLOAD_SETTING } }).catch(() => null);
   if (old && old.graphId !== up.graphId) await graph(`/users/${q(old.mailbox)}/messages/${q(old.graphId)}`, { method: "DELETE" }).catch(() => null);
   return { done: true, received: up.received, brochure };
+}
+
+// ---------- files added to one reach out, beside the brochure (reach-files.ts, Dec 14, 2026) ----------
+
+const REACH_UPLOAD = (dealId: string) => `outreachFileUpload:${dealId}`;
+const REACH_FOLDER = "CRM Files"; // where file-store.ts keeps the files pulled from links; the same folder, the same reason
+type ReachUpload = { uploadUrl: string | null; mailbox: string; graphId: string; name: string; size: number; contentType: string; received: number };
+export type ReachFile = { id: string; key: string; name: string; size: number };
+
+/** The files added to this reach out, oldest first, shaped like any deal file so the Send page ticks them and the launch reads them. */
+export async function reachFiles(dealId: string): Promise<DealFile[]> {
+  const rows = await prisma.dealFile.findMany({ where: { dealId }, orderBy: { createdAt: "asc" } });
+  return rows.map((f) => ({ key: `${f.graphId}::${f.attachmentId}`, mailbox: f.mailbox, messageId: f.graphId, attachmentId: f.attachmentId, name: f.name, size: f.size, contentType: f.contentType, from: f.fromEmail ?? "", receivedAt: f.receivedAt.toISOString() }));
+}
+
+/**
+ * One part of a file for a reach out, in order (part 0 first). The file is put on a message of its own in deals@ (a small
+ * one in a single request, a larger one through an upload session, a part at a time), the message is filed under "CRM Files",
+ * and the file is recorded on the reach out. Returns the recorded file once the last part is in.
+ */
+export async function receiveReachFilePart(dealId: string, opts: { part: number; parts: number; name: string; size: number; contentType: string; bytes: Uint8Array; by: string | null }): Promise<{ done: boolean; received: number; file?: ReachFile }> {
+  if (!graphConfigured()) throw new Error("Microsoft 365 is not connected");
+  const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { stage: true } });
+  if (!isOutreach(deal)) throw new Error("that is not a reach out");
+  const q = encodeURIComponent;
+  const mailbox = DEALS_MAILBOX();
+  const name = cleanFileName(opts.name);
+  const key = REACH_UPLOAD(dealId);
+  let up = await readJson<ReachUpload>(key);
+  if (opts.part === 0) {
+    const have = [(await brochureInfo())?.name, ...(await prisma.dealFile.findMany({ where: { dealId }, select: { name: true } })).map((f) => f.name)].filter((n): n is string => Boolean(n));
+    const problem = reachFileProblem(name, opts.size, have);
+    if (problem) throw new Error(problem);
+    if (up?.graphId) await graph(`/users/${q(mailbox)}/messages/${q(up.graphId)}`, { method: "DELETE" }).catch(() => null); // an upload left half done
+    const draft = await graph<{ id: string }>(`/users/${q(mailbox)}/messages`, { method: "POST", body: JSON.stringify({ subject: `[CRM files] reach-out attachment (${name})`, body: { contentType: "text", content: "A file added to a reach out on its Send page. The CRM attaches it to that reach out's emails from here; remove it on the Send page, not here." } }) });
+    let uploadUrl: string | null = null;
+    if (opts.parts > 1) uploadUrl = (await graph<{ uploadUrl: string }>(`/users/${q(mailbox)}/messages/${q(draft.id)}/attachments/createUploadSession`, { method: "POST", body: JSON.stringify({ AttachmentItem: { attachmentType: "file", name, size: opts.size } }) })).uploadUrl;
+    up = { uploadUrl, mailbox, graphId: draft.id, name, size: opts.size, contentType: opts.contentType || "application/pdf", received: 0 };
+    await writeJson(key, up);
+  }
+  if (!up || up.received !== opts.part) throw new Error(`upload out of order (expected part ${up?.received ?? 0}, got ${opts.part}); start again`);
+  const start = opts.part * REACH_PART_BYTES;
+  const end = start + opts.bytes.byteLength;
+  if (end > up.size) throw new Error("more bytes than the file has");
+  if (up.uploadUrl) {
+    const res = await fetch(up.uploadUrl, { method: "PUT", headers: { "Content-Length": String(opts.bytes.byteLength), "Content-Range": `bytes ${start}-${end - 1}/${up.size}`, "Content-Type": "application/octet-stream" }, body: Buffer.from(opts.bytes) });
+    if (!res.ok) throw new Error(`upload failed ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  } else {
+    if (opts.bytes.byteLength !== up.size) throw new Error("the file did not arrive whole; start again");
+    await addAttachment(mailbox, up.graphId, { name: up.name, contentType: up.contentType, bytes: opts.bytes });
+  }
+  up.received = opts.part + 1;
+  if (end < up.size) {
+    await writeJson(key, up);
+    return { done: false, received: up.received };
+  }
+  // whole: out of Drafts into the folder (the move hands back the message's new id), then the attachment's id from the list
+  const folderId = await ensureMailFolder(mailbox, REACH_FOLDER);
+  const moved = await graph<{ id: string }>(`/users/${q(mailbox)}/messages/${q(up.graphId)}/move`, { method: "POST", body: JSON.stringify({ destinationId: folderId }) }).catch(() => ({ id: up!.graphId }));
+  const att = (await listAttachments(mailbox, moved.id)).find((a) => a["@odata.type"] === "#microsoft.graph.fileAttachment");
+  if (!att) throw new Error("the upload finished but the file is not on the message");
+  const row = await prisma.dealFile.create({ data: { dealId, name: up.name, size: up.size, contentType: att.contentType ?? up.contentType, mailbox, graphId: moved.id, attachmentId: att.id, fromEmail: opts.by, receivedAt: new Date() } });
+  await prisma.setting.delete({ where: { key } }).catch(() => null);
+  return { done: true, received: up.received, file: { id: row.id, key: `${row.graphId}::${row.attachmentId}`, name: row.name, size: row.size } };
+}
+
+/** Take a file off a reach out: its record goes and so does its message in deals@. Refused while this reach out's emails are still going out, since they read the file when each one is sent. */
+export async function removeReachFile(dealId: string, fileId: string): Promise<{ ok: boolean; reason?: string }> {
+  const deal = await prisma.deal.findUnique({ where: { id: dealId }, select: { stage: true } });
+  if (!isOutreach(deal)) return { ok: false, reason: "That is not a reach out." };
+  const f = await prisma.dealFile.findFirst({ where: { id: fileId, dealId } });
+  if (!f) return { ok: true }; // already gone
+  const going = await prisma.dealLaunch.count({ where: { dealId, status: { in: ["QUEUED", "SENDING"] } } });
+  if (going) return { ok: false, reason: `${going} email${going === 1 ? " of this reach out is" : "s of this reach out are"} still going out and would lose the file. Remove it once they have gone, or end the launch first.` };
+  await prisma.dealFile.delete({ where: { id: f.id } });
+  if (graphConfigured()) await graph(`/users/${encodeURIComponent(f.mailbox)}/messages/${encodeURIComponent(f.graphId)}`, { method: "DELETE" }).catch(() => null);
+  return { ok: true };
 }
 
 // ---------- the email ----------

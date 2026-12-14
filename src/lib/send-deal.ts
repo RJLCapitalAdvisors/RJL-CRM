@@ -128,11 +128,13 @@ export async function fileRowsFor(dealId: string): Promise<{ id: string; graphId
 }
 
 export async function dealFiles(dealId: string): Promise<DealFile[]> {
-  // a reach out (outreach.ts) has one file: the brochure on file, read from deals@ like any attachment
+  // a reach out (outreach.ts): the brochure on file, read from deals@ like any attachment, then the files added to this
+  // reach out on its Send page (Dec 14, 2026)
   const rec = await prisma.deal.findUnique({ where: { id: dealId }, select: { stage: true } });
   if (rec?.stage === "Outreach") {
-    const b = await (await import("@/lib/outreach")).brochureFile();
-    return b ? [b] : [];
+    const { brochureFile, reachFiles } = await import("@/lib/outreach");
+    const b = await brochureFile();
+    return [...(b ? [b] : []), ...(await reachFiles(dealId))];
   }
   const faq = await faqEntry(dealId);
   // a portfolio serves its components' files as its own; a second ticket on the same property (a pref raise beside the JV

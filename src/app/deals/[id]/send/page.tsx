@@ -51,6 +51,8 @@ export default async function SendDealPage({ params }: { params: Promise<{ id: s
     const r = rows.find((x) => `${x.graphId}::${x.attachmentId}` === key);
     return r ? `/api/deals/${deal.id}/files/${r.id}?t=${signFileToken(`file:${r.id}`)}&preview=1` : null;
   };
+  // a file added to this reach out by hand can be taken off again; the brochure cannot (it is everyone's)
+  const removeId = (key: string) => (outreach && key !== BROCHURE_KEY ? rows.find((x) => `${x.graphId}::${x.attachmentId}` === key)?.id : undefined);
   // a launch still going (or left behind when the tab closed): the page resumes pacing it and pumps in the background
   const launch = await launchStatus(deal.id).catch(() => null);
   const bouncedEmails = new Set((launch?.rows ?? []).flatMap((r) => r.bounced ?? []));
@@ -104,7 +106,7 @@ export default async function SendDealPage({ params }: { params: Promise<{ id: s
     <>
       <PageHeader
         title={outreach ? name : `Send ${name}`}
-        subtitle={`${firms.filter((f) => f.status <= 1).length} firms not yet sent · ${firms.filter((f) => f.status >= 2).length} sent earlier (turn one on with + to send it the current email again)${outreach ? " · the brochure goes on every email; the launch paces itself like a deal send" : ""}`}
+        subtitle={`${firms.filter((f) => f.status <= 1).length} firms not yet sent · ${firms.filter((f) => f.status >= 2).length} sent earlier (turn one on with + to send it the current email again)${outreach ? " · the brochure goes on every email, with any file added below; the launch paces itself like a deal send" : ""}`}
         actions={
           <>
             <SendToOne dealId={deal.id} />
@@ -125,7 +127,7 @@ export default async function SendDealPage({ params }: { params: Promise<{ id: s
         </div>
       )}
       <OutreachOwnerNote outreach={outreach} ownerId={deal.ownerId} meId={me?.id} details={deal.details} page="send" />
-      <SendClient dealId={deal.id} firms={firms} templates={templates} defaultTemplateId={house?.id ?? ""} files={files.map((f) => ({ key: f.key, name: f.name, size: f.size, url: fileUrl(f.key) }))} saved={sendState} team={team} initialLaunch={launch && (launch.queued > 0 || launch.failed > 0 || launch.bounced > 0) ? launch : null} filesEmptyNote={outreach ? "Attachments: no brochure on file yet. Add it above and it is ticked here for every email." : undefined} />
+      <SendClient dealId={deal.id} firms={firms} templates={templates} defaultTemplateId={house?.id ?? ""} files={files.map((f) => ({ key: f.key, name: f.name, size: f.size, url: fileUrl(f.key), removeId: removeId(f.key) }))} addFilesTo={outreach && (!deal.ownerId || deal.ownerId === me?.id) ? deal.id : undefined} saved={sendState} team={team} initialLaunch={launch && (launch.queued > 0 || launch.failed > 0 || launch.bounced > 0) ? launch : null} filesEmptyNote={outreach ? "Attachments: no brochure on file yet. Add it above and it is ticked here for every email." : undefined} />
     </>
   );
 }

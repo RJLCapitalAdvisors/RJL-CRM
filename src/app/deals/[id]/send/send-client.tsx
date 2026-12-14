@@ -10,7 +10,8 @@ import { applyEdits, diffBlocks, greetingName, splitBlocks, type FirmDraft } fro
 import { Send, Star } from "lucide-react";
 import { dealFieldsOf, MERGE_FIELDS, refreshDealFields } from "@/lib/merge";
 import { refreshFromLatestAction, addFirmAction, cancelLaunchAction, launchAction, learnFirstNameAction, previewFollowupEmail, previewGeneralEmail, previewToMeAction, pumpLaunchAction, retryFailedAction, reviseGeneralEmailAction, rowStagesAction, saveSendStateAction, searchInvestorCompanies } from "./actions";
-import { Eye } from "lucide-react";
+import { Eye, X } from "lucide-react";
+import { ReachFileAdd } from "@/components/reach-file-add";
 import { fileDrag } from "@/components/file-drag";
 import { EmailRow, type EmailRowData } from "@/components/email-row";
 import { statusOf } from "@/lib/tracker";
@@ -19,7 +20,8 @@ import type { LaunchStatus } from "@/lib/launch-queue";
 
 export type Person = { id: string; name: string; firstName?: string; lastName?: string | null; email: string; title: string | null; bounced?: boolean; unsubscribed?: boolean; phone?: string | null; linkedin?: string | null; lastActivityAt?: string | null };
 export type Firm = { rowId: string; status: number; company: string; domain: string | null; people: Person[]; primaryContactId: string; addressTo?: string[]; picks?: string[]; extraContactIds: string[]; defaultContactIds: string[]; rotated?: { contactId: string; quiet: { name: string; at: string }[] } | null; openingLine: string | null; bodyOverride: string | null; draftOpen: boolean; followupTo?: string | null; sentOn?: string | null; sentEmail?: EmailRowData | null; followups?: number; departures?: { contactId: string; name: string; replacements: string[] }[]; unreached?: boolean };
-export type DealFileLite = { key: string; name: string; size: number; url?: string | null };
+/** removeId: the record behind a file that was added to this reach out by hand (it can be taken off again). */
+export type DealFileLite = { key: string; name: string; size: number; url?: string | null; removeId?: string };
 /** fields: each marked ticket field as it was last refreshed, so a later refresh can tell an edited paragraph (kept) from an untouched one (replaced). */
 type Draft = { subject: string; html: string; touched: boolean; fields?: Record<string, string> };
 /** A marked field's visible text, for telling whether the ticket moved under an edit. */
@@ -86,8 +88,14 @@ function FileIcon({ name }: { name: string }) {
  * Everything you do here saves itself to the deal a second after you do it, so you can leave and come back.
  * Bottom: "Send preview email to me" (the General one goes with a blank greeting) and LAUNCH (each firm gets its own email).
  */
-export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpen, templates, defaultTemplateId, files, saved, team = [], initialLaunch = null, filesEmptyNote }: { mode?: "send" | "followup"; round?: number; dealId: string; firms: Firm[]; templates: { id: string; name: string }[]; defaultTemplateId: string; files: DealFileLite[]; saved: SendState | null; team?: { name: string; email: string }[]; initialLaunch?: LaunchStatus | null; filesEmptyNote?: string }) {
+export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpen, templates, defaultTemplateId, files: filesAtOpen, saved, team = [], initialLaunch = null, filesEmptyNote, addFilesTo }: { mode?: "send" | "followup"; round?: number; dealId: string; firms: Firm[]; templates: { id: string; name: string }[]; defaultTemplateId: string; files: DealFileLite[]; saved: SendState | null; team?: { name: string; email: string }[]; initialLaunch?: LaunchStatus | null; filesEmptyNote?: string; addFilesTo?: string }) {
   const followup = mode === "followup";
+  // a reach out takes files of its own beside the brochure (Jonathan, Dec 14, 2026): one added here joins the list ticked, one
+  // removed leaves it, and neither needs the page opened again. addFilesTo is the reach out's id when it is this person's to change.
+  const [addedFiles, setAddedFiles] = useState<DealFileLite[]>([]);
+  const [removedFiles, setRemovedFiles] = useState<Set<string>>(new Set());
+  const [fileNote, setFileNote] = useState<string | null>(null);
+  const files = useMemo(() => [...filesAtOpen, ...addedFiles.filter((a) => !filesAtOpen.some((f) => f.key === a.key))].filter((f) => !removedFiles.has(f.key)), [filesAtOpen, addedFiles, removedFiles]);
   /**
    * The stages as they stand now, not as they stood when the page opened (Jonathan, Dec 1, 2026: "ordered by color as responses come
    * in"). Once a minute while the tab is showing, and when it comes back, the page asks which tracker rows changed since it last
@@ -442,6 +450,16 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [templateId, general, drafts, include, to, primary, chosenFiles, cc]);
+
+  async function removeFile(f: DealFileLite) {
+    if (!addFilesTo || !f.removeId) return;
+    setFileNote(null);
+    const res = await fetch(`/api/outreach/files?${new URLSearchParams({ deal: addFilesTo, file: f.removeId })}`, { method: "DELETE" }).catch(() => null);
+    const j = res ? ((await res.json().catch(() => null)) as { ok: boolean; error?: string } | null) : null;
+    if (!j?.ok) return setFileNote(j?.error ?? "The file could not be removed. Try again.");
+    setRemovedFiles((s) => new Set(s).add(f.key));
+    setChosenFiles((s) => { const n = new Set(s); n.delete(f.key); return n; });
+  }
 
   // the people picker closes on a click anywhere else, or Escape
   useEffect(() => {
@@ -1079,6 +1097,11 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                           </a>
                         )}
                         <span className="shrink-0 text-[11px] text-muted">{f.size >= 1_000_000 ? `${(f.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} KB`}</span>
+                        {addFilesTo && f.removeId && (
+                          <button type="button" className="shrink-0 text-muted hover:text-red-700" title="Remove this file from this reach out (the brochure stays)" onClick={(e) => { e.preventDefault(); e.stopPropagation(); void removeFile(f); }}>
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         {/\.xlsm$/i.test(f.name) && <span className="shrink-0 text-[11px] text-amber-700" title="A macro-enabled workbook is what mail filters most often refuse as a virus (npreitcorp.com's Mimecast, Oct 19, 2026). Save the model as .xlsx, or leave it out and send it on request.">macros: filters often refuse</span>}
                       </label>
                     ))}
@@ -1086,6 +1109,12 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                 </div>
               );
             })}
+          </div>
+        )}
+        {addFilesTo && (
+          <div className={files.length ? "mt-2 border-t border-stone-200 pt-2" : "mt-1.5"}>
+            <ReachFileAdd dealId={addFilesTo} have={files.map((f) => f.name)} onAdded={(f) => { setFileNote(null); setAddedFiles((a) => [...a, f]); setChosenFiles((s) => new Set(s).add(f.key)); }} />
+            {fileNote && <div className="mt-1 text-xs text-red-700">{fileNote}</div>}
           </div>
         )}
       </div>
