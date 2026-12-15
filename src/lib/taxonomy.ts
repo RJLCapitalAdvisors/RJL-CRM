@@ -38,7 +38,8 @@ export const CHECK_SIZE_MIGRATION: Record<string, string[]> = {
   "$30-50MM": ["$30-50MM"],
   "$50MM+": ["$50-100MM", "$100MM+"],
 };
-export const RETURN_PROFILES = ["Core", "Core+", "Light value-add", "Heavy value-add", "Opportunistic"] as const;
+/** "Yield driven" (Jonathan, Dec 15, 2026): an investor eager for current yield, whatever the risk bucket; ticked beside the others, not instead of them. */
+export const RETURN_PROFILES = ["Core", "Core+", "Light value-add", "Heavy value-add", "Opportunistic", "Yield driven"] as const;
 export const HOLD_PERIODS = ["1-3 years", "3-5 years", "5-7 years", "7-10 years", "10+ years"] as const;
 export const CLOSING_TIMEFRAMES = ["Fast", "Average", "Slow"] as const;
 export const DEAL_SIZES = ["$1-5MM", "$5-10MM", "$10-20MM", "$20-50MM", "$50MM+"] as const;
@@ -196,6 +197,9 @@ export function normalizeReturnProfiles(raw: string | undefined | null): string[
     "Value-Add": "Light value-add",
     "Value Add": "Light value-add",
     "Core Plus": "Core+",
+    "Yield Driven": "Yield driven",
+    "Yield-Driven": "Yield driven",
+    "Yield-driven": "Yield driven",
   }).filter((v) => (RETURN_PROFILES as readonly string[]).includes(v));
 }
 
