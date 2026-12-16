@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoGreet, autoTo, keepsSaved, touchedByHand, type PickFirm } from "../src/lib/send-picks";
+import { autoGreet, autoTo, followupAddressTo, keepsSaved, touchedByHand, type PickFirm } from "../src/lib/send-picks";
 
 // Dec 1, 2026: the people ticked "on deal emails" on the company page are who the Send page ticks, all of them
 const firm = (over: Partial<PickFirm> = {}): PickFirm => ({ rowId: "row", status: 1, people: ["a", "b", "c", "d", "e"].map((id) => ({ id })), primaryContactId: "a", extraContactIds: [], defaultContactIds: ["a"], ...over });
@@ -50,4 +50,21 @@ test("a page saved before the change: a list the CRM picked by itself is not a h
 test("the greeting names the people starred on the company page, else the row's person", () => {
   assert.deepEqual(autoGreet(firm({ addressTo: ["c"] })), ["c"]);
   assert.deepEqual(autoGreet(firm()), ["a"]);
+});
+
+// Dec 16, 2026: the reach out went to two starred people and opened "Hi A/B"; the follow-up to the same two opened "Hi B"
+test("a follow-up greets the people the email that went out greeted", () => {
+  // both were starred on the Send page when it went out: both are greeted again, in that order
+  assert.deepEqual(followupAddressTo(["a", "b"], ["a", "b"], []), ["a", "b"]);
+  // the Send page's stars are not on file (an older reach out): the company page's stars, among the people it went to
+  assert.deepEqual(followupAddressTo(["a", "b"], undefined, ["b", "a", "c"]), ["b", "a"]);
+  // the Send page had one person starred: the follow-up greets that one, whatever was starred on the company page since
+  assert.deepEqual(followupAddressTo(["a", "b"], ["b"], ["a", "b"]), ["b"]);
+});
+
+test("a follow-up never greets someone the email did not go to", () => {
+  assert.deepEqual(followupAddressTo(["a"], ["a", "b"], []), ["a"]);
+  // the starred person was not written to at all: nobody is named here, and the page falls back to the row's person or everyone it went to
+  assert.deepEqual(followupAddressTo(["c"], ["a"], ["b"]), []);
+  assert.deepEqual(autoGreet(firm({ addressTo: followupAddressTo(["c"], ["a"], ["b"]) })), ["a"]);
 });

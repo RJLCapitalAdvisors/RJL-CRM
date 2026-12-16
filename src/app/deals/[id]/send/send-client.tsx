@@ -29,7 +29,7 @@ const plain = (h: string) => h.replace(/<[^>]+>/g, "").replace(/&nbsp;|&#8203;|â
 /** A field's name as the person knows it: the merge list's label up to its first parenthesis or colon. */
 const fieldLabel = (k: string) => (MERGE_FIELDS.find((f) => f.key === k)?.label ?? k.replace(/^deal\.(details\.)?/, "")).split(/[(:]/)[0].trim();
 /** Everything on this page that is worth keeping if you leave and come back (kept on the deal, per deal). A firm's draft is its block edits over the General email (an older save may carry a full html copy, converted on load). */
-export type SendState = { templateId?: string; general?: Draft | null; drafts?: Record<string, FirmDraft | Draft>; include?: string[]; to?: Record<string, string[]>; primary?: Record<string, string[]>; chosenFiles?: string[]; cc?: string; savedAt?: string; autoTicked?: string[]; toTouched?: string[] };
+export type SendState = { templateId?: string; general?: Draft | null; drafts?: Record<string, FirmDraft | Draft>; include?: string[]; to?: Record<string, string[]>; primary?: Record<string, string[]>; chosenFiles?: string[]; cc?: string; savedAt?: string; autoTicked?: string[]; toTouched?: string[]; greetTouched?: string[] };
 
 /** Where the caret sits in an editor, as a count of text characters before it (survives the editor's html being put back). */
 function caretOffset(root: HTMLElement): number | null {
@@ -226,7 +226,12 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   const ccList = () => cc.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x.includes("@"));
   const [drafts, setDrafts] = useState<Record<string, FirmDraft>>(() => Object.fromEntries(Object.entries(saved?.drafts ?? {}).map(([k, v]) => [k, "edits" in v ? v : { edits: [], touched: true, html: v.html, subject: v.subject }]))); // firms whose email was edited on its own: block edits over the General email
   // who the greeting addresses at each firm: the row's person, or whoever Jonathan stars (several: "Hi Dave/Jon")
-  const [primary, setPrimary] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, new Set(((followup || savedStands(f) ? saved?.primary?.[f.rowId] : null) ?? autoGreet(f)).filter((id) => f.people.some((p) => p.id === id)))]))); // starred on the company page first (Oct 8, 2026)
+  // On Follow ups the greeting follows the email that went out (the page hands each firm the people that email greeted, Dec 16,
+  // 2026) unless a star was changed here by hand (greetTouched, saved with the page): the page used to save "the row's person"
+  // for every firm the first time it was opened, and that saved list then stood for good.
+  const greetTouched = useRef<Set<string>>(new Set(saved?.greetTouched ?? []));
+  const savedGreeting = (f: Firm) => ((followup ? saved?.greetTouched?.includes(f.rowId) : savedStands(f)) ? saved?.primary?.[f.rowId] : null);
+  const [primary, setPrimary] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, new Set((savedGreeting(f) ?? autoGreet(f)).filter((id) => f.people.some((p) => p.id === id)))]))); // starred on the company page first (Oct 8, 2026)
   const [learned, setLearned] = useState<Record<string, string>>({}); // first names typed into a greeting this session, by contact id
   // "Who is receiving this?" (Jonathan, Oct 28, 2026): the people ticked across the firms, with what we hold on them, and a first-name box that saves to the contact
   const [whoOpen, setWhoOpen] = useState(false);
@@ -314,7 +319,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     setPrimary((s) => {
       const n = { ...s };
       let changed = false;
-      for (const f of firms) if (!n[f.rowId]) { n[f.rowId] = new Set([f.primaryContactId]); changed = true; }
+      for (const f of firms) if (!n[f.rowId]) { n[f.rowId] = new Set(autoGreet(f)); changed = true; }
       return changed ? n : s;
     });
     setInclude((s) => {
@@ -439,7 +444,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     const t0 = setTimeout(() => setSaveState("dirty"), 0);
     const t = setTimeout(() => {
       setSaveState("saving");
-      const state: SendState = { templateId, general, drafts, include: [...include], to: Object.fromEntries(Object.entries(to).map(([k, v]) => [k, [...v]])), primary: Object.fromEntries(Object.entries(primary).map(([k, v]) => [k, [...v]])), chosenFiles: [...chosenFiles], cc, savedAt: new Date().toISOString(), autoTicked: [...autoTicked], toTouched: [...toTouched.current] };
+      const state: SendState = { templateId, general, drafts, include: [...include], to: Object.fromEntries(Object.entries(to).map(([k, v]) => [k, [...v]])), primary: Object.fromEntries(Object.entries(primary).map(([k, v]) => [k, [...v]])), chosenFiles: [...chosenFiles], cc, savedAt: new Date().toISOString(), autoTicked: [...autoTicked], toTouched: [...toTouched.current], greetTouched: [...greetTouched.current] };
       saveSendStateAction(dealId, state, mode, round)
         .then((r) => setSaveState(r?.ok === false ? "idle" : "saved")) // a colleague's reach out is look-only: nothing was saved, so it does not say Saved
         .catch(() => setSaveState("dirty"));
@@ -536,6 +541,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
 
   const togglePrimary = (rowId: string, pid: string) => {
     toTouched.current.add(rowId); // changed by hand here: the company page no longer decides for this firm
+    greetTouched.current.add(rowId); // and on Follow ups the star set here stands over the greeting the email went out with
     setPrimary((s) => {
       const n = new Set(s[rowId] ?? []);
       if (n.has(pid)) n.delete(pid);

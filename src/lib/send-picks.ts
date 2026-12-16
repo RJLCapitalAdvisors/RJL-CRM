@@ -38,5 +38,18 @@ export const keepsSaved = (f: PickFirm, savedTo: string[] | undefined, touched: 
   return touchedByHand(f, savedTo, touched);
 };
 
+/**
+ * Who a follow-up's greeting names before anyone touches it (Jonathan, Dec 16, 2026: the reach out went to two starred people and
+ * opened "Hi A/B", and the follow-up to the same two opened "Hi B"). A follow-up is a reply on the email that went out, so it
+ * greets the people that email greeted: the stars as they stood on its Send page, else the people starred on the company page.
+ * Only people the email went to count. With nobody left the answer is empty, and the greeting falls back to the row's person
+ * (autoGreet), or to everyone the email went to when that person was not among them.
+ */
+export const followupAddressTo = (sentTo: string[], starredOnSend: string[] | undefined, starredOnCompany: string[]) => {
+  const among = (ids: string[]) => ids.filter((id, i, all) => all.indexOf(id) === i && sentTo.includes(id));
+  const fromSend = among(starredOnSend ?? []);
+  return fromSend.length ? fromSend : among(starredOnCompany);
+};
+
 /** The people the greeting names before anyone touches it: starred on the company page, else the row's person. */
 export const autoGreet = (f: PickFirm) => (f.addressTo?.length ? f.addressTo : [f.primaryContactId]);

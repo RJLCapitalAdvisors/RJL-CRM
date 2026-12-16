@@ -9,6 +9,7 @@ import { OutreachOwnerNote } from "@/components/outreach-owner-note";
 import { dealFiles, syncSendDrafts } from "@/lib/send-deal";
 import { SendClient, type Firm, type SendState } from "../send/send-client";
 import { SendToOne } from "../send-to-one";
+import { followupAddressTo } from "@/lib/send-picks";
 import { after } from "next/server";
 import { firstSentMessageIds, launchStatus, pumpLaunches } from "@/lib/launch-queue";
 import { BROCHURE_KEY, ensureOutreachTemplate, isOutreach, outreachAudience, reachBase, syncOutreachReplies } from "@/lib/outreach";
@@ -95,6 +96,26 @@ export default async function FollowUpsPage({ params, searchParams }: { params: 
     const to = (m.to ?? []).map(who).filter(Boolean);
     return { id: a.id, subject: a.subject, preview: a.body, inbound: false, date: when(a.occurredAt), from: who(m.from) || launch?.mailbox || me?.email || "", to: to.length ? to : toFromLaunch, cc: (m.cc ?? []).map(who).filter(Boolean).length ? (m.cc ?? []).map(who).filter(Boolean) : launch ? (JSON.parse(launch.cc) as string[]) : [], hasAttachments: Boolean(m.hasAttachments) || Boolean(launch?.fileKeys), externalId: a.externalId ?? null, mailbox: m.mailbox ?? launch?.mailbox ?? me?.email ?? null, contact: null, deal: null };
   };
+  // exactly the people the deal email went to (from the launch row, else the email log), never the firm's usual recipients
+  const sentTo = (r: (typeof deal.investors)[number]): string[] => {
+    const on = sentOn.get(r.id);
+    // the people the latest send reached who are still at the firm (Oct 28, 2026: CBRE's first send went to Parker Woods, since departed)
+    if (on?.reached.length) return on.reached;
+    const mid = on?.messageId;
+    const launch = mid ? sentLaunches.find((l) => l.sentMessageId === mid) : null;
+    const fromLaunch = launch ? (JSON.parse(launch.toContactIds) as string[]) : [];
+    const fromLog = mid ? sentActs.filter((a) => a.externalId === mid && a.contactId).map((a) => a.contactId!) : [];
+    const sent = fromLaunch.length ? fromLaunch : fromLog;
+    return sent.length ? sent : [r.contactId];
+  };
+  // the stars as they stood on the Send page when the email went out: the follow-up greets the same people (Dec 16, 2026)
+  const starredOnSend = ((): Record<string, string[]> => {
+    try {
+      return (JSON.parse(deal.details || "{}") as { sendState?: SendState }).sendState?.primary ?? {};
+    } catch {
+      return {};
+    }
+  })();
   const firms: Firm[] = deal.investors.map((r) => ({
     rowId: r.id,
     followupTo: replyOn(r.id),
@@ -106,19 +127,9 @@ export default async function FollowUpsPage({ params, searchParams }: { params: 
     domain: r.contact.company?.domain ?? null,
     people: (r.contact.company?.contacts ?? [{ id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, email: r.contact.email, title: null }]).map((c) => ({ id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || "", firstName: c.firstName ?? "", lastName: c.lastName ?? null, email: c.email ?? "", title: c.title ?? null, bounced: Boolean(c.email && bouncedEmails.has(c.email.toLowerCase())), phone: (c as { phone?: string | null }).phone ?? null, linkedin: (c as { linkedin?: string | null }).linkedin ?? null, lastActivityAt: (c as { lastActivityAt?: Date | null }).lastActivityAt?.toISOString() ?? null, unsubscribed: Boolean((c as { unsubscribed?: boolean }).unsubscribed) })),
     primaryContactId: r.contactId,
-    // who we usually write to at this firm (from the email log); falls back to the report's contact
-    // exactly the people the deal email went to (from the launch row, else the email log), never the firm's usual recipients
-    defaultContactIds: (() => {
-      const on = sentOn.get(r.id);
-      // the people the latest send reached who are still at the firm (Oct 28, 2026: CBRE's first send went to Parker Woods, since departed)
-      if (on?.reached.length) return on.reached;
-      const mid = on?.messageId;
-      const launch = mid ? sentLaunches.find((l) => l.sentMessageId === mid) : null;
-      const fromLaunch = launch ? (JSON.parse(launch.toContactIds) as string[]) : [];
-      const fromLog = mid ? sentActs.filter((a) => a.externalId === mid && a.contactId).map((a) => a.contactId!) : [];
-      const sent = fromLaunch.length ? fromLaunch : fromLog;
-      return sent.length ? sent : [r.contactId];
-    })(),
+    // the greeting names the people the email that went out named, among those it went to
+    addressTo: followupAddressTo(sentTo(r), starredOnSend[r.id], (r.contact.company?.contacts ?? []).filter((c) => c.dealAddress).map((c) => c.id)),
+    defaultContactIds: sentTo(r),
     // every send to this firm bounced or went to someone who has since left: nobody there has the deal email, so there is nothing to follow up
     unreached: Boolean(sentLaunches.some((l) => l.rowId === r.id) && !sentOn.get(r.id)?.reached.length),
     extraContactIds: [],
