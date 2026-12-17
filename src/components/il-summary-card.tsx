@@ -29,7 +29,7 @@ export function IlSummaryCard({ email, sendHref, notes }: { email: SummaryEmail;
           <ul className="mt-1 space-y-1">
             {notes.map((n) => (
               <li key={n.id}>
-                <span className="text-muted">{n.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span> {n.body}
+                <span className="text-muted">{n.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</span> {n.body}
               </li>
             ))}
           </ul>

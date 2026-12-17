@@ -77,7 +77,7 @@ function Card({ deal, overlay = false }: { deal: IlBoardDeal; overlay?: boolean 
         <div className="mt-1 text-xs text-muted">{[deal.city, deal.agent ? `agent ${deal.agent}` : null].filter(Boolean).join(" · ")}</div>
         <div className="mt-2 flex items-center justify-between text-[11px] text-muted">
           <span>{deal.price ? nisShort(deal.price) : ""}</span>
-          <span>{new Date(deal.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+          <span>{new Date(deal.updatedAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</span>
         </div>
       </Link>
     </div>

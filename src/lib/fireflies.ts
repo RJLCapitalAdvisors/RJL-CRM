@@ -1,4 +1,5 @@
 import { claude } from "@/lib/claude";
+import { isoDay } from "@/lib/format";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -114,7 +115,7 @@ export async function enrichFromCalls(dealId: string, transcripts?: Transcript[]
   const client = claude("call-transcripts");
   const known = deal.facts.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join("\n");
   void transcripts;
-  const oneCall = (c: Transcript) => `=== ${c.title} (${c.date.toISOString().slice(0, 10)}; ${c.participants.join(", ")}) ===\n${c.overview}\n${c.bullets}\n${c.actionItems}`;
+  const oneCall = (c: Transcript) => `=== ${c.title} (${isoDay(c.date)}; ${c.participants.join(", ")}) ===\n${c.overview}\n${c.bullets}\n${c.actionItems}`;
   const otherCalls = calls.filter((c) => !dealCalls.includes(c));
   const callText = [dealCalls.length ? `CALLS ABOUT THIS DEAL (facts, fields, details and the business plan come only from these):\n\n${dealCalls.map(oneCall).join("\n\n")}` : "CALLS ABOUT THIS DEAL: none. Return no facts, no fields, no details, and the business plan unchanged.", otherCalls.length ? `OTHER CALLS WITH THE SPONSOR, about other deals or the firm (use them for the sponsor bio only, never for this deal's facts or fields):\n\n${otherCalls.map(oneCall).join("\n\n")}` : ""].filter(Boolean).join("\n\n");
   const res = await client.messages.parse({
@@ -165,7 +166,7 @@ export async function enrichFromCalls(dealId: string, transcripts?: Transcript[]
   }
   if (detailsChanged) data.details = JSON.stringify(details);
   await prisma.deal.update({ where: { id: dealId }, data });
-  const source = `Call: ${dealCalls.map((c) => `${c.title} (${c.date.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).join("; ")}`.slice(0, 500);
+  const source = `Call: ${dealCalls.map((c) => `${c.title} (${c.date.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`).join("; ")}`.slice(0, 500);
   const fresh = out.facts.filter((f) => f.question.trim() && f.answer.trim() && f.aboutThisDeal);
   if (fresh.length) await prisma.dealFact.createMany({ data: fresh.map((f) => ({ dealId, question: houseText(f.question) ?? f.question, answer: houseText(f.answer) ?? f.answer, source, inFaq: Boolean(f.askedByInvestor && f.aboutThisDeal) })) });
   return { calls: calls.length, changed: filled.length > 0, facts: fresh.length, filled };

@@ -247,7 +247,7 @@ export async function processDealsMessage(messageId: string): Promise<{ dealId: 
     const followText = assembleDealText(bodyText + (resent.length ? `\n\n[Attached again, already on the ticket and read before: ${resent.join(", ")}]` : ""), fresh);
     await recordDealEmail(existingId, { messageId: ext, graphId: msg.id, conversationId: (msg as Msg & { conversationId?: string }).conversationId ?? null, subject: msg.subject, fromEmail: external ? fromAddr : fwd.email, receivedAt: received, kind: "FOLLOWUP" });
     const files = (msg.hasAttachments ? await recordDealFiles(existingId, MAILBOX(), msg.id, external ? fromAddr : fwd.email, received).catch(() => 0) : 0) + (await recordPulled(existingId, ext));
-    const facts = await extractDealFacts(existingId, followText, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`, { mayEnterFaq: true }).catch(() => 0);
+    const facts = await extractDealFacts(existingId, followText, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`, { mayEnterFaq: true }).catch(() => 0);
     // a deal that was lost and comes back: the new documents overwrite the old figures (Jonathan, Sep 25, 2026); then every file is read again
     const wasLost = (await prisma.deal.findUniqueOrThrow({ where: { id: existingId }, select: { stage: true } })).stage === "Deal Lost";
     // the full Opus re-read of the ticket only when there is new material to read: a fresh file, a long write-up, or a deal coming back.
@@ -259,12 +259,12 @@ export async function processDealsMessage(messageId: string): Promise<{ dealId: 
     const asksFilled = await fillMissingFromText(existingId, followText, cleanSubject).catch(() => ({ filled: 0, keys: [] }));
     const filled = merged.filled + asksFilled.filled;
     // the narratives take in what the new material adds (a sponsor deck, a write-up, the sponsor's answers); a few lines with no file carry none
-    if (fresh.length > 0 || bodyText.length > 1500) await (await import("@/lib/enrich-narratives")).improveNarratives(existingId, followText, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).catch(() => null);
+    if (fresh.length > 0 || bodyText.length > 1500) await (await import("@/lib/enrich-narratives")).improveNarratives(existingId, followText, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`).catch(() => null);
     if (!external) await applyForwarderInstructions(existingId, bodyText).catch(() => null);
     let deal = await prisma.deal.findUniqueOrThrow({ where: { id: existingId } });
     const wasMentioned = deal.stage === "Deal Mentioned";
     if (wasMentioned || wasLost) deal = await prisma.deal.update({ where: { id: existingId }, data: { stage: "Deal Received" } }); // the deal we only heard about has arrived; the deal we lost is back
-    if (wasLost) await prisma.activity.create({ data: { type: "NOTE", body: `The deal came back (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })}): brought back to Deal Received and the ticket re-read from the new email, ${filled} field${filled === 1 ? "" : "s"} updated.`, dealId: existingId, occurredAt: received } }).catch(() => null);
+    if (wasLost) await prisma.activity.create({ data: { type: "NOTE", body: `The deal came back (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}): brought back to Deal Received and the ticket re-read from the new email, ${filled} field${filled === 1 ? "" : "s"} updated.`, dealId: existingId, occurredAt: received } }).catch(() => null);
     const base = (process.env.APP_URL ?? "https://rjl-crm.vercel.app").replace(/\/$/, "");
     const still = missingFor(deal).map((it) => itemLabel(it, deal.strategy));
     let replied = false;
@@ -319,8 +319,8 @@ ${text.slice(0, 2000)}` });
         }
         await recordPulled(same.id, key, part.attachments);
         await mergeIntoDeal(same.id, text, `${cleanSubject} - ${part.name}`, { modelAttached: part.attachments.some((n) => /\.(xlsx|xlsm|xls)$/i.test(n)), attachments: part.attachments, overwrite: before.stage === "Deal Lost" }).catch(() => null);
-        await extractDealFacts(same.id, text, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`, { mayEnterFaq: true }).catch(() => 0);
-        await (await import("@/lib/enrich-narratives")).improveNarratives(same.id, text, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).catch(() => null);
+        await extractDealFacts(same.id, text, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`, { mayEnterFaq: true }).catch(() => 0);
+        await (await import("@/lib/enrich-narratives")).improveNarratives(same.id, text, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`).catch(() => null);
         if (before.stage === "Deal Mentioned" || before.stage === "Deal Lost") await prisma.deal.update({ where: { id: same.id }, data: { stage: "Deal Received" } });
         if (before.stage === "Deal Lost") await prisma.activity.create({ data: { type: "NOTE", body: "The deal came back: brought back to Deal Received and the ticket re-read from the new email.", dealId: same.id, occurredAt: received } }).catch(() => null);
         const donePartRow = { source: "WEBHOOK", fromEmail: external ? fromAddr : fwd.email, fromName: external ? msg.from?.emailAddress.name ?? null : fwd.name, toEmail: MAILBOX(), subject: `${cleanSubject} - ${part.name}`, rawText: text.slice(0, 200_000), attachments: JSON.stringify(part.attachments), extracted: "{}", missing: "[]", notes: `Follow-up on existing deal ${same.id}`, status: "CONVERTED", dealId: same.id };
@@ -339,7 +339,7 @@ ${text.slice(0, 2000)}` });
         await recordDealFiles(intakeN.dealId, MAILBOX(), msg.id, external ? fromAddr : fwd.email, received, mine as never).catch(() => 0);
       }
       await recordPulled(intakeN.dealId, key, part.attachments);
-      await extractDealFacts(intakeN.dealId, text, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).catch(() => 0);
+      await extractDealFacts(intakeN.dealId, text, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`).catch(() => 0);
       await enrichFromCalls(intakeN.dealId).catch(() => null); // Fireflies calls with the sponsor feed the bio and business plan
       const owner = fromAddr ? await prisma.user.findFirst({ where: { email: { equals: fromAddr, mode: "insensitive" } } }) : null;
       if (owner) await prisma.deal.update({ where: { id: intakeN.dealId }, data: { ownerId: owner.id } });
@@ -404,9 +404,9 @@ ${text.slice(0, 2000)}` });
   await recordDealEmail(intake.dealId, { messageId: ext, graphId: msg.id, conversationId: (msg as Msg & { conversationId?: string }).conversationId ?? null, subject: msg.subject, fromEmail: external ? fromAddr : fwd.email, receivedAt: received, kind: "INTAKE" }).catch(() => null);
   if (msg.hasAttachments) await recordDealFiles(intake.dealId, MAILBOX(), msg.id, external ? fromAddr : fwd.email, received).catch(() => 0);
   await recordPulled(intake.dealId, ext);
-  await extractDealFacts(intake.dealId, rawText, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).catch(() => 0);
+  await extractDealFacts(intake.dealId, rawText, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`).catch(() => 0);
   // the business plan on its own, from the whole package, the value-add thesis required (Hedges Greene, Oct 12, 2026)
-  await (await import("@/lib/enrich-narratives")).writeBusinessPlan(intake.dealId, rawText, `${cleanSubject} (${received.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).catch(() => null);
+  await (await import("@/lib/enrich-narratives")).writeBusinessPlan(intake.dealId, rawText, `${cleanSubject} (${received.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`).catch(() => null);
   await enrichFromCalls(intake.dealId).catch(() => null); // Fireflies calls with the sponsor feed the bio and business plan
   // whoever forwarded it to deals@ owns the deal
   const owner = fromAddr ? await prisma.user.findFirst({ where: { email: { equals: fromAddr, mode: "insensitive" } } }) : null;

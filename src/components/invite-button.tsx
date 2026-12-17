@@ -29,7 +29,7 @@ export function InviteButton({ action, label, email }: { action: () => Promise<I
             try {
               const r = await action();
               if (!r.ok) return setError(r.reason);
-              setSent(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+              setSent(new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }));
               setTimeout(() => setSent(null), 30_000);
               router.refresh();
             } catch (e) {

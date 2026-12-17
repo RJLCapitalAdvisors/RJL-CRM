@@ -90,7 +90,7 @@ function fit(text: string, font: PDFFont, size: number, maxWidth: number): strin
 /** "Yitzhak Shamir 4 - Items Needed - Oct 16, 2026.pdf" (Jonathan, Oct 16, 2026). */
 export function requestFileName(project: string, date: Date) {
   const stem = project.replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 70) || "Project";
-  return `${stem} - Items Needed - ${date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.pdf`;
+  return `${stem} - Items Needed - ${date.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" })}.pdf`;
 }
 
 export async function buildIsraelRequestPdf(pages: RequestPage[], meta: RequestMeta): Promise<Uint8Array> {
@@ -115,7 +115,7 @@ export async function buildIsraelRequestPdf(pages: RequestPage[], meta: RequestM
   const width = PAGE.w - PAGE.margin * 2;
   const logo = await publicBytes("israel-logo.png");
   const logoImg = logo ? await doc.embedPng(logo).catch(() => null) : null;
-  const dateLine = meta.date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const dateLine = meta.date.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" });
 
   const letterhead = (p: PDFPage) => {
     const top = PAGE.h - 36;

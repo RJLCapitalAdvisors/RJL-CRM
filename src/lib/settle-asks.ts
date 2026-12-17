@@ -1,4 +1,5 @@
 import { claude } from "@/lib/claude";
+import { isoDay } from "@/lib/format";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -37,7 +38,7 @@ export async function settleAsksFromTicket(dealId: string, opts: { force?: boole
   const newest = Math.max(0, ...deal.facts.map((f) => f.createdAt.getTime()), ...deal.files.map((f) => f.receivedAt.getTime()), ...items.map((m) => m.updatedAt.getTime()));
   if (!opts.force && newest <= lastAt) return { settled: 0, skipped: "nothing new" };
   const facts = deal.facts.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join("\n");
-  const files = deal.files.map((f) => `${f.name} (${f.receivedAt.toISOString().slice(0, 10)}${f.fromEmail ? `, from ${f.fromEmail}` : ""})`).join("\n");
+  const files = deal.files.map((f) => `${f.name} (${isoDay(f.receivedAt)}${f.fromEmail ? `, from ${f.fromEmail}` : ""})`).join("\n");
   const asks = items.flatMap((m) => m.open.filter((q, i, arr) => arr.findIndex((x) => sameAsk(x, q)) === i).map((q) => `- [${m.party}] ${q}`)).join("\n");
   let out: z.infer<typeof Out> | null = null;
   try {

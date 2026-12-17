@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { isoDay } from "@/lib/format";
 import { ClaudeMark } from "@/components/claude-mark";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -61,8 +62,8 @@ function render(text: string) {
 
 const when = (iso: string) => {
   const d = new Date(iso), now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  return sameDay ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const sameDay = isoDay(d) === isoDay(now); // the same New York day
+  return sameDay ? d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 };
 const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? "" : s.endsWith("y") ? "" : "s"}`.replace(/propertys$/, "properties").replace(/companys$/, "companies");
 

@@ -712,9 +712,9 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     setNote(
       st.queued > 0
         ? held
-          ? `${st.sent} of ${st.total} sent · ${st.queued} waiting. Microsoft paused attachment uploads from your mailbox for a few minutes (too many megabytes in a short time); sending resumes on its own at ${held.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}. Nothing is lost; the server keeps going whether or not this page is open.`
+          ? `${st.sent} of ${st.total} sent · ${st.queued} waiting. Microsoft paused attachment uploads from your mailbox for a few minutes (too many megabytes in a short time); sending resumes on its own at ${held.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}. Nothing is lost; the server keeps going whether or not this page is open.`
           : ahead
-            ? `${st.sent} of ${st.total} sent · ${st.queued} waiting their turn. Your mailbox sends one campaign at a time, so two never go out on top of each other: ${ahead.emails} email${ahead.emails === 1 ? "" : "s"} from ${ahead.name}${ahead.campaigns > 1 ? ` and ${ahead.campaigns - 1} other send${ahead.campaigns === 2 ? "" : "s"}` : ""} go first, and this one starts on its own at about ${new Date(new Date(ahead.startsAt).getTime() + skew).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}. The server keeps going if you leave or your laptop sleeps.`
+            ? `${st.sent} of ${st.total} sent · ${st.queued} waiting their turn. Your mailbox sends one campaign at a time, so two never go out on top of each other: ${ahead.emails} email${ahead.emails === 1 ? "" : "s"} from ${ahead.name}${ahead.campaigns > 1 ? ` and ${ahead.campaigns - 1} other send${ahead.campaigns === 2 ? "" : "s"}` : ""} go first, and this one starts on its own at about ${new Date(new Date(ahead.startsAt).getTime() + skew).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}. The server keeps going if you leave or your laptop sleeps.`
           : `${st.sent} of ${st.total} sent · ${st.queued} to go. One email every ${Math.round(st.gapMs / 1000)} seconds (set by the attachments' size: Microsoft limits the megabytes a mailbox may upload per minute), so each lands as an individually sent email. The server keeps going if you leave or your laptop sleeps.`
         : `${st.sent} of ${st.total} sent.${trouble.length ? ` Needs resend, nobody still at the firm has it: ${trouble.join("; ")}. Click the red button on the firm (pick someone there with ▾ first if nobody is ticked).` : " Every firm has it."}`,
     );
@@ -893,7 +893,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   };
 
   const pill = (selected: boolean, on = true) => `flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-1 text-sm ${selected ? "border-sky-600 bg-sky" : on ? "border-line bg-paper" : "border-line bg-cream-50 opacity-60"}`;
-  const saveLabel = saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "dirty" ? "Unsaved changes" : saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
+  const saveLabel = saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "dirty" ? "Unsaved changes" : saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
 
   // the order of the tokens is worked out here, after every piece of state it reads exists (it crashed the Follow ups page when it ran above the results state, Oct 1, 2026)
   const ordered = [...firms].sort((a, b) => (followup ? bucket(a) - bucket(b) : sendBucket(a) - sendBucket(b)));
@@ -949,7 +949,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                     {res?.pending && <span className="text-xs text-sky-700">queued</span>}
                     {needsResend(f) && <span className="text-xs font-medium text-red-700" title={`Nobody still at ${f.company} has this email: ${resendWhy(f, res!)}`}>needs resend</span>}
                     {!followup && f.status >= 2 && !res && <span className="text-xs text-muted">{on ? "sending again" : "sent earlier"}</span>}
-                    {followup && !res && <span className="text-xs text-muted">{f.unreached ? "nobody there has it (bounced or left): send it again from Send deal" : !f.followupTo ? "no sent email on record" : f.status === 2 ? `sent ${f.sentOn ? new Date(f.sentOn).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "earlier"}, quiet` : f.status === 3 ? `followed up${(f.followups ?? 0) > 1 ? ` ${f.followups}x` : ""}, quiet` : f.status >= 7 ? (f.defaultContactIds.some((id) => f.people.find((p) => p.id === id)?.unsubscribed) ? "unsubscribed" : "passed") : "answered"}</span>}
+                    {followup && !res && <span className="text-xs text-muted">{f.unreached ? "nobody there has it (bounced or left): send it again from Send deal" : !f.followupTo ? "no sent email on record" : f.status === 2 ? `sent ${f.sentOn ? new Date(f.sentOn).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : "earlier"}, quiet` : f.status === 3 ? `followed up${(f.followups ?? 0) > 1 ? ` ${f.followups}x` : ""}, quiet` : f.status >= 7 ? (f.defaultContactIds.some((id) => f.people.find((p) => p.id === id)?.unsubscribed) ? "unsubscribed" : "passed") : "answered"}</span>}
                     {followup && res?.ok && <span className="text-xs text-muted">{round > 1 ? `follow-up ${round} sent` : "followed up"}</span>}
                   </button>
                   {(
@@ -1025,7 +1025,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                 const list = firms.filter((f) => include.has(f.rowId)).map((f) => ({ f, people: f.people.filter((p) => (to[f.rowId] ?? new Set<string>()).has(p.id)) })).filter((x) => x.people.length);
                 const people = list.reduce((n, x) => n + x.people.length, 0);
                 const noFirst = list.flatMap((x) => x.people).filter((p) => !firstNameOf(p)).length;
-                const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null);
+                const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }) : null);
                 return (
                   <>
                     <div className="mb-1.5 flex flex-wrap items-baseline gap-x-3 text-xs text-muted">

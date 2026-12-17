@@ -20,7 +20,7 @@ export default async function AqImportInstructionsPage() {
         <div className="card">
           <div className="flex items-center justify-between border-b border-line bg-cream px-4 py-2">
             <div className="text-sm font-semibold">Standing instructions</div>
-            <div className="text-[11px] text-muted">{savedAt ? `Last saved ${savedAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Nothing given yet"}</div>
+            <div className="text-[11px] text-muted">{savedAt ? `Last saved ${savedAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Nothing given yet"}</div>
           </div>
           <AutoSaveForm action={saveImportInstructionsAction} className="p-4">
             <textarea

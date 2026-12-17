@@ -68,7 +68,7 @@ export async function processSponsorReplies(): Promise<{ read: number; confirmed
         await recordDealFiles(d.id, meta.mailbox, full.graphId, null, a.occurredAt).catch(() => 0);
       }
       read++;
-      const stamp = a.occurredAt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const stamp = a.occurredAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
       // answers and documents mentioned become ticket knowledge
       const { extractDealFacts, mergeIntoDeal } = await import("@/lib/deal-knowledge");
       if (words.length > 40) {
@@ -199,7 +199,7 @@ async function earlierSponsorList(dealId: string, before: Date, sponsorCompanyId
     if (groups.length < 3) continue;
     const words = ownWords(full.text).slice(0, 4000);
     const kind = /don'?t know|haven'?t (?:seen|had|got|received)|not (?:seen|received)|ok(?:ay)? to (?:send|go)|may (?:send|go|approach)|can (?:send|go|approach)|permitted|approved|revised list|excluding/i.test(words) ? "keep" : "other";
-    return { groups, words, kind, stamp: p.occurredAt.toLocaleDateString("en-US", { month: "short", day: "numeric" }) };
+    return { groups, words, kind, stamp: p.occurredAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) };
   }
   return null;
 }

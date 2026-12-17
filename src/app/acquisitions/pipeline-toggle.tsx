@@ -14,7 +14,7 @@ export function PipelineToggle({ kind, id, at, priority, compact = false }: { ki
   const [pending, start] = useTransition();
   const router = useRouter();
   const inPipeline = Boolean(at);
-  const since = at ? new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+  const since = at ? new Date(at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : null;
   if (!inPipeline)
     return (
       <button type="button" disabled={pending} onClick={() => start(async () => { await setAqPipeline(kind, id, true); router.refresh(); })} className={`inline-flex items-center gap-1.5 rounded-full border border-dashed border-line px-3 py-1 text-xs text-muted hover:border-sky-600 hover:text-sky-700 ${compact ? "" : ""}`} title="Track this on its pipeline list as well; it stays here too">

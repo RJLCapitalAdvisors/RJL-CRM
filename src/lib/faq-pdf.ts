@@ -101,7 +101,7 @@ export async function buildFaqPdf(dealId: string): Promise<{ name: string; bytes
   // title block
   page.drawText(name, { x: PAGE.margin, y: y - 18, size: 18, font: bold, color: ink });
   y -= 24;
-  const sub = [deal.sponsorName ? `Sponsor: ${deal.sponsorName}` : null, [deal.city, deal.state].filter(Boolean).join(", ") || null, `Investor FAQ  ·  ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`].filter(Boolean).join("   ·   ");
+  const sub = [deal.sponsorName ? `Sponsor: ${deal.sponsorName}` : null, [deal.city, deal.state].filter(Boolean).join(", ") || null, `Investor FAQ  ·  ${new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" })}`].filter(Boolean).join("   ·   ");
   page.drawText(sub, { x: PAGE.margin, y: y - 12, size: 9.5, font: reg, color: muted });
   y -= 22;
   page.drawLine({ start: { x: PAGE.margin, y }, end: { x: PAGE.w - PAGE.margin, y }, thickness: 0.5, color: rule });

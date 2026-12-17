@@ -62,7 +62,7 @@ export function JunkButton({ id, address }: { id: string; address: string }) {
 export function JunkBanner({ id, reason, at, source, by }: { id: string; reason: string | null; at: Date | string; source: string | null; by: string | null }) {
   const [pending, start] = useTransition();
   const router = useRouter();
-  const when = new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const when = new Date(at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
       <div className="min-w-0">

@@ -27,7 +27,7 @@ export async function DataRulesPage({ workspace }: { workspace: Workspace }) {
               <div className="text-sm font-semibold">
                 Progress report rules <span className="ml-1 font-normal text-muted">{report.text.split(/\r?\n/).filter((l) => l.trim()).length}</span>
               </div>
-              <div className="text-[11px] text-muted">{report.savedAt ? `Last saved ${report.savedAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Not edited yet: these are the rules given so far"}</div>
+              <div className="text-[11px] text-muted">{report.savedAt ? `Last saved ${report.savedAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Not edited yet: these are the rules given so far"}</div>
             </div>
             <AutoSaveForm action={saveReportRulesAction} className="p-4">
               <textarea name="text" defaultValue={report.text} spellCheck className="input min-h-[360px] w-full resize-y text-[13px] leading-6" />
@@ -40,7 +40,7 @@ export async function DataRulesPage({ workspace }: { workspace: Workspace }) {
             <div className="text-sm font-semibold">
               {workspace === "CA" ? "File reading rules" : "Rules"} <span className="ml-1 font-normal text-muted">{count}</span>
             </div>
-            <div className="text-[11px] text-muted">{savedAt ? `Last saved ${savedAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Nothing taught yet"}</div>
+            <div className="text-[11px] text-muted">{savedAt ? `Last saved ${savedAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Nothing taught yet"}</div>
           </div>
           <AutoSaveForm action={saveDataRulesAction.bind(null, workspace)} className="p-4">
             <textarea name="text" defaultValue={text} spellCheck placeholder={"One rule per line, for example:\nThe sheet's Owner column is the company; the Contact column is the person at it.\nA row whose Status says DNC is Not interested.\nAddresses are street only; the City column holds the city and the borough is the neighborhood."} className="input min-h-[520px] w-full resize-y text-[13px] leading-6" />

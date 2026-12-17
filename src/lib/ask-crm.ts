@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { isoDay } from "@/lib/format";
 import { claude } from "@/lib/claude";
 import { prisma } from "@/lib/db";
 import { IL_SYSTEM, IL_TOOLS, runIl } from "@/lib/ask-israel";
@@ -22,7 +23,7 @@ export type AskResult = { answer: string; lookups: string[] };
 
 const MAX_TURNS = 8;
 const fmtMoney = (n: number | null | undefined) => (n == null ? null : n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}MM` : `$${Math.round(n).toLocaleString("en-US")}`);
-const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const day = (d: Date | null | undefined) => (d ? isoDay(d) : null);
 const clip = (s: unknown, n = 12_000) => {
   const t = typeof s === "string" ? s : JSON.stringify(s);
   return t.length > n ? t.slice(0, n) + "\n…(truncated)" : t;
@@ -228,7 +229,7 @@ export async function askCrm(history: ChatMessage[], userName: string, workspace
   const client = claude("ask-crm");
   const messages: Anthropic.MessageParam[] = history.slice(-12).map((m) => ({ role: m.role, content: m.content }));
   const lookups: string[] = [];
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", year: "numeric" });
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const res = await client.messages.create({ model: "claude-opus-5", max_tokens: 3000, system: `${system}\nToday is ${today}. You are talking with ${userName}.`, tools, messages });
     const toolUses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");

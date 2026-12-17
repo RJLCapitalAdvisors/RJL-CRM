@@ -36,7 +36,7 @@ export async function createCampaign(fd: FormData) {
 
   const campaign = await prisma.campaign.create({
     data: {
-      name: s(fd, "name") ?? `${deal ? deal.propertyName ?? deal.name : template.name} – ${role ?? "All"} – ${new Date().toLocaleDateString("en-US")}`,
+      name: s(fd, "name") ?? `${deal ? deal.propertyName ?? deal.name : template.name} – ${role ?? "All"} – ${new Date().toLocaleDateString("en-US", { timeZone: "America/New_York" })}`,
       mode,
       dealId,
       templateId,

@@ -136,7 +136,7 @@ export async function detectLpAsks(): Promise<LpAsk[]> {
     }
     if (!parsed) continue;
     // progress report: note + status
-    const dateTag = a.occurredAt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const dateTag = a.occurredAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
     // the firm's rows: by firm, by the sender, and by the sender sitting on a colleague's row as an extra recipient (Oct 28, 2026: MLG's
     // Terry Wallen was on Nathan Clayberg's row as an extra; his pass made a second MLG row on St Rose Parkway instead of landing on it)
     let reportRows = await prisma.dealInvestor.findMany({ where: { dealId, OR: [{ contact: { companyId: a.companyId! } }, ...(a.contactId ? [{ contactId: a.contactId }, { extraContactIds: { contains: `"${a.contactId}"` } }] : [])] } });
@@ -169,7 +169,7 @@ export async function detectLpAsks(): Promise<LpAsk[]> {
         const firm = await prisma.contact.findMany({ where: { companyId: a.companyId, unsubscribed: false, ...(a.contactId ? { NOT: { id: a.contactId } } : {}) }, select: { id: true, firstName: true, lastName: true, email: true } });
         for (const p of contactsNamed(askedOff, firm)) {
           await prisma.contact.update({ where: { id: p.id }, data: { unsubscribed: true } }).catch(() => null);
-          await logActivity({ type: "NOTE", body: `Unsubscribed: ${a.contact?.firstName ?? "their colleague"} asked that ${[p.firstName, p.lastName].filter(Boolean).join(" ") || p.email} be taken off our emails (${a.occurredAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}).`, contactId: p.id, companyId: a.companyId, dealId }).catch(() => null);
+          await logActivity({ type: "NOTE", body: `Unsubscribed: ${a.contact?.firstName ?? "their colleague"} asked that ${[p.firstName, p.lastName].filter(Boolean).join(" ") || p.email} be taken off our emails (${a.occurredAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" })}).`, contactId: p.id, companyId: a.companyId, dealId }).catch(() => null);
         }
       }
     }

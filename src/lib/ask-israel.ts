@@ -1,10 +1,11 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { isoDay } from "@/lib/format";
 import { prisma } from "@/lib/db";
 import { IL_DEAL_STAGES, apartmentLine, ilFullName, nis, parseJsonList, pricePerMeter } from "@/lib/israel";
 
 /** Ask the CRM, RJL Israel edition: the lookups run over apartments, projects, companies, contacts and the deals funnel. */
 const ci = "insensitive" as const;
-const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+const day = (d: Date | null | undefined) => (d ? isoDay(d) : null);
 
 export const IL_TOOLS: Anthropic.Tool[] = [
   { name: "search_apartments", description: "Find apartments by name, address, neighborhood, city, project or developer. Optional filters: minRooms, maxPriceNis, city.", input_schema: { type: "object", properties: { q: { type: "string" }, city: { type: "string" }, minRooms: { type: "number" }, maxPriceNis: { type: "number" } } } },

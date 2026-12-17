@@ -40,7 +40,7 @@ export function AgreedGroups({ dealId, groups, struck, confirmed, signed }: { de
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const router = useRouter();
 
-  const when = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const when = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
   const tag = (s: Struck) => `${s.how} by ${s.by ?? "the sponsor"}, ${when(s.at)}`;
 
   const toggle = (companyId: string) => {

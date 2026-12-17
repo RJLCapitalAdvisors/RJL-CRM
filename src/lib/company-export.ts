@@ -62,7 +62,7 @@ export async function buildCompanyExport(filters: CompanyListFilters, picks: Exp
         : false,
     },
   });
-  const date = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "");
+  const date = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { timeZone: "America/New_York", year: "numeric", month: "short", day: "numeric" }) : "");
   const companyCell = (c: (typeof companies)[number], k: CompanyColumn): string | number => {
     switch (k) {
       case "name": return c.name;

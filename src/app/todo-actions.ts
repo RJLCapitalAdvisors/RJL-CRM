@@ -116,7 +116,7 @@ async function openMomentumDraftInner(momentumId: string) {
         const others = await prisma.company.findMany({ where: { roles: { contains: "Investor" }, NOT: { name: lpContact?.company?.name ?? "" } }, select: { name: true } });
         for (const o of others) if (o.name.length >= 4) spText = spText.replace(new RegExp(o.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "another group");
       }
-      const spWhen = sp?.receivedDateTime ? new Date(sp.receivedDateTime).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+      const spWhen = sp?.receivedDateTime ? new Date(sp.receivedDateTime).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : null;
       const sponsor = deal.sponsorName ?? "the sponsor";
       const opening = `Hi${lpContact?.firstName ? ` ${lpContact.firstName}` : ""} - please see ${sponsor}'s responses to your questions on ${dealName}:`;
       const list = pairs.map((p) => `<li style="margin:0 0 6pt 0;${F}"><b>${esc(p.ask)}</b><br>${esc(p.answer)}</li>`).join("");
@@ -173,7 +173,7 @@ async function openMomentumDraftInner(momentumId: string) {
       const { findMessageCopy, lpOwnWords } = await import("@/lib/lp-message");
       const lp = m.lastMessageId ? await findMessageCopy(m.lastMessageId, me.email).catch(() => null) : null;
       const lpText = lp ? lpOwnWords(lp.body) : "";
-      const lpWhen = lp?.receivedDateTime ? new Date(lp.receivedDateTime).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+      const lpWhen = lp?.receivedDateTime ? new Date(lp.receivedDateTime).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : null;
       // the quote is attributed to the firm, never to the individual (their name and signature stay out of the sponsor's inbox)
       const lpFrom = m.party.replace(/\s*\([^)]*\)\s*$/, "");
       const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

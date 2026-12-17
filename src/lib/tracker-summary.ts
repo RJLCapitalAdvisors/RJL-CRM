@@ -1,4 +1,5 @@
 import { claude } from "@/lib/claude";
+import { isoDay } from "@/lib/format";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -38,7 +39,7 @@ export async function generateTrackerSummary(dealId: string, opts: { force?: boo
   const askRows = asks.filter((m) => !fromPassed(m.party) && !isSponsor(m.party)).map((m) => ({ party: m.party, asks: parseAsks(m.summary).asks })).filter((m) => m.asks.length).map((m) => `- ${m.party} asked for: ${m.asks.join("; ")}`);
   // text Jonathan wrote by hand is the text: the writer keeps it and only adjusts it
   const manualBlock = deal.trackerManualAt
-    ? `\n\nCurrent sections, written by hand by RJL on ${deal.trackerManualAt.toISOString().slice(0, 10)} (keep this wording; only drop items that are now answered or were asked only by groups who passed or are not a fit, and only add themes or items the notes and requests above bring in):\nThemes:\n${(deal.trackerThemes ?? "").split("\n").filter(Boolean).map((x) => `- ${x}`).join("\n") || "(none)"}\nItems:\n${(deal.trackerItemsNote ?? "").split("\n").filter(Boolean).map((x) => `- ${x}`).join("\n") || "(none)"}`
+    ? `\n\nCurrent sections, written by hand by RJL on ${isoDay(deal.trackerManualAt)} (keep this wording; only drop items that are now answered or were asked only by groups who passed or are not a fit, and only add themes or items the notes and requests above bring in):\nThemes:\n${(deal.trackerThemes ?? "").split("\n").filter(Boolean).map((x) => `- ${x}`).join("\n") || "(none)"}\nItems:\n${(deal.trackerItemsNote ?? "").split("\n").filter(Boolean).map((x) => `- ${x}`).join("\n") || "(none)"}`
     : "";
   if (rows.length === 0 && askRows.length === 0) {
     await prisma.deal.update({ where: { id: dealId }, data: { trackerSummaryAt: new Date() } }).catch(() => null);

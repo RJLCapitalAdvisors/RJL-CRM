@@ -23,7 +23,7 @@ export default async function UnderwritingRulesPage() {
         <div className="card">
           <div className="flex items-center justify-between border-b border-line bg-cream px-4 py-2">
             <div className="text-sm font-semibold">House rules</div>
-            <div className="text-[11px] text-muted">{savedAt ? `Last saved ${savedAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Not edited yet: these are the rules given so far"}</div>
+            <div className="text-[11px] text-muted">{savedAt ? `Last saved ${savedAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Not edited yet: these are the rules given so far"}</div>
           </div>
           <AutoSaveForm action={saveUnderwritingRules} className="p-4">
             <textarea name="text" defaultValue={text} spellCheck className="input min-h-[620px] w-full resize-y text-[13px] leading-6" />

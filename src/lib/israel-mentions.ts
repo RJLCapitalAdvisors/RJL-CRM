@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { isoDay } from "@/lib/format";
 import { claude } from "@/lib/claude";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -90,7 +91,7 @@ export async function detectIsraelMentions(): Promise<{ threads: number; created
           /* keep the preview */
         }
       }
-      parts.push(`[${m.occurredAt.toISOString().slice(0, 10)}] ${m.direction === "OUTBOUND" ? "RJL Israel" : whoName}: ${m.subject ?? ""}\n${body}`);
+      parts.push(`[${isoDay(m.occurredAt)}] ${m.direction === "OUTBOUND" ? "RJL Israel" : whoName}: ${m.subject ?? ""}\n${body}`);
     }
     scanned++;
     let out: z.infer<typeof Out> | null = null;

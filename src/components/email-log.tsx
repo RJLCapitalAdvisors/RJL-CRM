@@ -10,7 +10,7 @@ export type EmailRow = { id: string; type: string; subject: string | null; body:
 const who = (p?: Party) => p?.name?.trim() || p?.address || "";
 const list = (ps?: Party[]) => (ps ?? []).map(who).filter(Boolean);
 const ICON = { NOTE: MessageSquare, CALL: Phone, MEETING: Users } as const;
-const when = (d: Date) => d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /**
  * Activity feed for a deal, company or contact. Emails read like an inbox: who to whom, when, the subject, the

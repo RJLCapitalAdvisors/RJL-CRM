@@ -84,7 +84,7 @@ export default async function FollowUpsPage({ params, searchParams }: { params: 
   const sentLaunches = sentIds.length ? await prisma.dealLaunch.findMany({ where: { sentMessageId: { in: sentIds } }, select: { rowId: true, sentMessageId: true, toContactIds: true, cc: true, mailbox: true, fileKeys: true } }) : [];
   const peopleIds = [...new Set(sentLaunches.flatMap((l) => JSON.parse(l.toContactIds) as string[]))];
   const peopleById = new Map((peopleIds.length ? await prisma.contact.findMany({ where: { id: { in: peopleIds } }, select: { id: true, firstName: true, lastName: true, email: true } }) : []).map((p) => [p.id, p]));
-  const when = (d: Date) => d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (d: Date) => d.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const sentEmailFor = (rowId: string) => {
     const mid = sentOn.get(rowId)?.messageId;
     const a = mid ? sentActs.find((x) => x.externalId === mid) : null;

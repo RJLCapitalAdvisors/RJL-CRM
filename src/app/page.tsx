@@ -129,7 +129,7 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeader compact title="Dashboard" subtitle={`${today.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })} · ${quietCount} LP follow-ups · ${momentum.length} momentum · ${intros.length} intros to reconsider · ${readyDeals.length + reports.length} ready for launch${showCriteria ? ` · ${proposals.length + stale.length + dupes.length} data updates` : ""}`} />
+      <PageHeader compact title="Dashboard" subtitle={`${today.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" })} · ${quietCount} LP follow-ups · ${momentum.length} momentum · ${intros.length} intros to reconsider · ${readyDeals.length + reports.length} ready for launch${showCriteria ? ` · ${proposals.length + stale.length + dupes.length} data updates` : ""}`} />
       <div className={`grid gap-3 px-5 py-4 md:grid-cols-2 xl:grid-cols-3 ${cols}`}>
         <Window title="LP follow-ups" count={quietCount} empty={`Everyone you have sent a deal to has responded, or got it less than ${QUIET_AFTER_DAYS} days ago.`}>
           <ul className="divide-y divide-line">
@@ -219,7 +219,7 @@ export default async function Dashboard() {
                   <div className="min-w-0">
                     <div className="font-semibold">{introTitle(i)}</div>
                     <div className="truncate text-xs text-muted">
-                      {i.introducedAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })} {i.mailbox === "hubspot" ? "from HubSpot" : `by ${i.mailbox.split("@")[0]}`} · quiet {days(i.lastActivityAt)}d · {i.replies} {i.mailbox === "hubspot" ? `email${i.replies === 1 ? "" : "s"}` : `repl${i.replies === 1 ? "y" : "ies"}`}
+                      {i.introducedAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })} {i.mailbox === "hubspot" ? "from HubSpot" : `by ${i.mailbox.split("@")[0]}`} · quiet {days(i.lastActivityAt)}d · {i.replies} {i.mailbox === "hubspot" ? `email${i.replies === 1 ? "" : "s"}` : `repl${i.replies === 1 ? "y" : "ies"}`}
                       {i.handledAt && <span className="text-sky-700"> · handled {i.handledAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })}, drops off when your reply is sent</span>}
                     </div>
                   </div>
@@ -249,7 +249,7 @@ export default async function Dashboard() {
                     </Link>
                     <div className="text-xs text-muted">
                       {r.sponsorName ?? "Sponsor"} · {r.changedSince} of {r.groups} groups changed · {r.reason}
-                      {r.lastSentAt ? ` · last sent ${r.lastSentAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}
+                      {r.lastSentAt ? ` · last sent ${r.lastSentAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}` : ""}
                     </div>
                   </div>
                   <div className="act-col">
@@ -304,7 +304,7 @@ export default async function Dashboard() {
                       {people.length > 0 && <div className="mt-0.5 text-xs text-muted">{people.join(" · ")}</div>}
                       <div className="mt-0.5 text-[11px] text-muted">
                         {t.subject ? `${t.subject} · ` : ""}
-                        {t.createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                        {t.createdAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}
                       </div>
                     </div>
                     <ItemForm action={dismissTodoAction.bind(null, t.id)} className="btn-grey act" title="Done; this leaves the list for good">

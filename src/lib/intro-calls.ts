@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { nyDay } from "@/lib/format";
 import { ACTIVE_STAGES } from "@/lib/taxonomy";
 import { graph, graphConfigured } from "@/lib/graph";
 import { firefliesConfigured, recentTranscripts } from "@/lib/fireflies";
@@ -14,7 +15,7 @@ import { STATUS_INTRO_MADE, noteSegments, normalizeNote } from "@/lib/tracker";
 const DAY = 86_400_000;
 const LOOKBACK_DAYS = 120;
 const domainOf = (e: string) => e.toLowerCase().split("@")[1] ?? "";
-const dateTag = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const dateTag = (d: Date) => d.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 const dayOfTag = (seg: string): number | null => {
   const m = seg.match(/\((\w{3}) (\d{1,2})\)\s*$/);
   if (!m) return null;
@@ -82,7 +83,7 @@ export async function detectIntroCalls(): Promise<{ checked: number; moved: numb
       });
     if (!hit) continue;
     // the call happened: Intro Made, pre-call entries off the report, a dated line for the call itself
-    const day = Date.UTC(hit.at.getFullYear(), hit.at.getMonth(), hit.at.getDate());
+    const day = nyDay(hit.at); // the New York day, as the note tags are
     const segs = noteSegments(r.note);
     const kept = segs.filter((s) => {
       const d = dayOfTag(s);

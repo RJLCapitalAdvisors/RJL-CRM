@@ -377,7 +377,7 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
             <span className="text-sm text-muted">{picked.size} of {MAX_REACH} firms ticked</span>
             {picked.size > 0 && reachSaved.n === picked.size && (
               <span className="text-xs text-emerald-700" title="The ticked firms are kept in this browser as you go: open a company, close the tab or stop the reach out, and the list is here when you come back. It clears when you go on to write the email.">
-                Saved{reachSaved.at ? ` ${new Date(reachSaved.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}` : ""}
+                Saved{reachSaved.at ? ` ${new Date(reachSaved.at).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}` : ""}
               </span>
             )}
             {picked.size >= MAX_REACH && <span className="text-xs text-amber-700">{MAX_REACH} is the most for one reach out</span>}
@@ -465,8 +465,8 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
                     <Link href={`/companies/${r.id}`} className="flex items-center gap-2 font-medium hover:underline">
                       {pick === "reach" && r.lastReachAt && (
                         // the firm already got a reach-out email: its date in red, left of the name (Jonathan, Oct 29, 2026: "so I know I'm not duplicating")
-                        <span className="shrink-0 rounded bg-red-50 px-1 text-[11px] font-semibold leading-5 text-red-700" title={`Reach-out email sent ${new Date(r.lastReachAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}: ticking them again sends a second one`}>
-                          {new Date(r.lastReachAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                        <span className="shrink-0 rounded bg-red-50 px-1 text-[11px] font-semibold leading-5 text-red-700" title={`Reach-out email sent ${new Date(r.lastReachAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" })}: ticking them again sends a second one`}>
+                          {new Date(r.lastReachAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}
                         </span>
                       )}
                       <CompanyLogo domain={r.domain} name={r.name} />
@@ -480,7 +480,7 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
                       <Cell items={r.crit?.assetClasses} />
                       <Cell text={strategyLabel(r.crit?.strategy)} />
                       <td className="whitespace-nowrap">{r.deals ? r.deals : <span className="text-muted">—</span>}</td>
-                      <td className="whitespace-nowrap text-xs">{r.lastActivityAt ? new Date(r.lastActivityAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : <span className="text-muted">—</span>}</td>
+                      <td className="whitespace-nowrap text-xs">{r.lastActivityAt ? new Date(r.lastActivityAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" }) : <span className="text-muted">—</span>}</td>
                     </>
                   ) : (
                     <>

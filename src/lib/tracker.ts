@@ -46,7 +46,7 @@ export function personLabel(c: { firstName: string | null; lastName: string | nu
 
 export function fmtReportDate(d: Date | null | undefined) {
   if (!d) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return d.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" });
 }
 
 const noteWords = (s: string) => new Set(s.toLowerCase().replace(/\(\w{3} \d{1,2}\)/g, "").split(/[^a-z0-9]+/).filter((w) => w.length > 3));

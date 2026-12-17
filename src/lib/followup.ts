@@ -325,7 +325,7 @@ export async function replyViaTeammateCopy(mailbox: string, internetMessageId: s
     const to = [...new Set(people.map((p) => p.address.toLowerCase()).filter((a) => a !== me))];
     if (!to.length) continue;
     const subject = /^\s*re:/i.test(m.subject ?? "") ? m.subject! : `RE: ${m.subject ?? ""}`;
-    const when = new Date(m.sentDateTime ?? m.receivedDateTime ?? Date.now()).toLocaleString("en-US", { dateStyle: "long", timeStyle: "short" });
+    const when = new Date(m.sentDateTime ?? m.receivedDateTime ?? Date.now()).toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "long", timeStyle: "short" });
     const header = `<div style="border-top:1px solid #E1E1E1;padding-top:6pt;margin-top:12pt;${FONT}"><b>From:</b> ${m.from?.emailAddress.name ?? ""} &lt;${m.from?.emailAddress.address ?? ""}&gt;<br><b>Sent:</b> ${when}<br><b>To:</b> ${(m.toRecipients ?? []).map((r) => r.emailAddress.address).join("; ")}<br>${(m.ccRecipients ?? []).length ? `<b>Cc:</b> ${(m.ccRecipients ?? []).map((r) => r.emailAddress.address).join("; ")}<br>` : ""}<b>Subject:</b> ${m.subject ?? ""}</div>`;
     const original = (m.body?.content ?? "").replace(/^[\s\S]*?<body[^>]*>/i, "").replace(/<\/body>[\s\S]*$/i, "");
     const html = `<html><body><div style="${FONT}"><p style="margin:0 0 12pt 0;${FONT}"><br></p>${await signatureFor(mailbox)}<br></div>${header}${original}</body></html>`;

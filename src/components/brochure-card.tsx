@@ -44,7 +44,7 @@ export function BrochureCard({ brochure }: { brochure: { name: string; size: num
         <>
           <span className="cursor-grab font-medium active:cursor-grabbing" title="Drag it to your desktop, a folder or an Outlook email" {...fileDrag(brochure.name, "/api/outreach/brochure")}>{brochure.name}</span>
           <span className="text-xs text-muted">
-            {mb(brochure.size)} · added {new Date(brochure.uploadedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+            {mb(brochure.size)} · added {new Date(brochure.uploadedAt).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}
             {brochure.by ? ` by ${brochure.by.split("@")[0]}` : ""}
           </span>
           <a href="/api/outreach/brochure" target="_blank" rel="noreferrer" className="text-muted hover:text-ink" title="See the brochure (opens in a new tab)" {...fileDrag(brochure.name, "/api/outreach/brochure")}>

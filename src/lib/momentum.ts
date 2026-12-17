@@ -1,4 +1,5 @@
 import { claude, failure } from "@/lib/claude";
+import { isoDay } from "@/lib/format";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -29,7 +30,7 @@ async function readThread(kind: "sponsor" | "intro", dealName: string, party: st
   const client = claude("deal-momentum");
   const text = msgs
     .slice(-6)
-    .map((m) => `[${m.occurredAt.toISOString().slice(0, 10)}] ${m.direction === "OUTBOUND" ? "RJL" : party} (${m.from}): ${m.subject ?? ""}\n${(m.body ?? "").slice(0, 600)}`)
+    .map((m) => `[${isoDay(m.occurredAt)}] ${m.direction === "OUTBOUND" ? "RJL" : party} (${m.from}): ${m.subject ?? ""}\n${(m.body ?? "").slice(0, 600)}`)
     .join("\n\n");
   const res = await client.messages.parse({
     model: "claude-sonnet-5",
@@ -190,7 +191,7 @@ export async function refreshMomentum(): Promise<{ checked: number; open: number
       if (msgs.length && noCredits) continue;
       checked++;
       if (!msgs.length) {
-        await upsert(d.id, "INTRO", party, { companyId: lpCo?.id, contactId: r.contactId, summary: `Intro made ${r.updatedAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}; no emails since`, waitingSince: r.updatedAt, lastMessageId: null });
+        await upsert(d.id, "INTRO", party, { companyId: lpCo?.id, contactId: r.contactId, summary: `Intro made ${r.updatedAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}; no emails since`, waitingSince: r.updatedAt, lastMessageId: null });
         continue;
       }
       const thread: Thread[] = msgs.slice(-6).map((m) => ({ ...m, from: (JSON.parse(m.meta ?? "{}").from?.address as string) ?? "" }));
@@ -214,7 +215,7 @@ export async function refreshMomentum(): Promise<{ checked: number; open: number
   for (const d of mentioned) {
     const party = d.sponsorName ?? d.sponsorCompany?.name ?? "Sponsor";
     const last = d.sponsorCompany ? await prisma.activity.findFirst({ where: { companyId: d.sponsorCompany.id, type: "EMAIL" }, orderBy: { occurredAt: "desc" }, select: { externalId: true, contactId: true } }) : null;
-    await upsert(d.id, "MENTIONED", party, { companyId: d.sponsorCompany?.id, contactId: last?.contactId, summary: `Mentioned ${d.updatedAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}; deal never sent`, waitingSince: d.updatedAt, lastMessageId: last?.externalId ?? null });
+    await upsert(d.id, "MENTIONED", party, { companyId: d.sponsorCompany?.id, contactId: last?.contactId, summary: `Mentioned ${d.updatedAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}; deal never sent`, waitingSince: d.updatedAt, lastMessageId: last?.externalId ?? null });
   }
   await prisma.momentum.updateMany({ where: { kind: "MENTIONED", status: "OPEN", NOT: { dealId: { in: mentioned.map((d) => d.id) } } }, data: { status: "DONE" } });
 
@@ -238,7 +239,7 @@ export async function refreshMomentum(): Promise<{ checked: number; open: number
       lastMessageId = (await getMessage(det.engagementMailbox, det.engagementDraftId, "id,internetMessageId").catch(() => null))?.internetMessageId ?? null;
     }
     const sponsorContact = d.sponsorCompanyId ? await prisma.contact.findFirst({ where: { companyId: d.sponsorCompanyId, email: { not: null } }, orderBy: { lastActivityAt: "desc" }, select: { id: true } }) : null;
-    await upsert(d.id, "ENGAGEMENT", party, { companyId: d.sponsorCompanyId, contactId: sponsorContact?.id ?? null, summary: `Engagement letter sent ${sentAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}; no reply from the sponsor`, waitingSince: sentAt, lastMessageId });
+    await upsert(d.id, "ENGAGEMENT", party, { companyId: d.sponsorCompanyId, contactId: sponsorContact?.id ?? null, summary: `Engagement letter sent ${sentAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}; no reply from the sponsor`, waitingSince: sentAt, lastMessageId });
   }
   await prisma.momentum.updateMany({ where: { kind: "ENGAGEMENT", status: "OPEN", NOT: { dealId: { in: [...liveLetterDeals] } } }, data: { status: "DONE" } });
 

@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { isoDay } from "@/lib/format";
 import { claude } from "@/lib/claude";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/db";
@@ -98,7 +99,7 @@ const AQ_LOOKUPS: Anthropic.Tool[] = [
 
 async function runAq(name: string, input: Record<string, unknown>): Promise<unknown> {
   const q = String(input.q ?? "").trim();
-  const d10 = (d: Date | null | undefined) => d?.toISOString().slice(0, 10);
+  const d10 = (d: Date | null | undefined) => (d ? isoDay(d) : undefined);
   switch (name) {
     case "search_properties": {
       const rows = await prisma.aqProperty.findMany({
@@ -343,7 +344,7 @@ export async function assistantTurn(ws: Workspace, history: HistoryMessage[], us
   const lookups = ws === "IL" ? IL_TOOLS : ws === "AQ" ? AQ_LOOKUPS : CA_TOOLS;
   const exec = ws === "IL" ? runIl : ws === "AQ" ? runAq : runCa;
   const tools: Anthropic.Tool[] = [...lookups, importTool(ws), SAVE_RULE, ...(ws === "AQ" ? [SAVE_IMPORT_INSTRUCTIONS, RESOLVE_PENDING] : [])];
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric", year: "numeric" });
   // the long, stable part of the system prompt (the guide, the standing instructions, the rules) is cached across turns; the date and name sit after it
   const system: Anthropic.TextBlockParam[] = [{ type: "text", text: `${base}\n${importGuide(ws, rules, instructions)}`, cache_control: { type: "ephemeral" } }, { type: "text", text: `Today is ${today}. You are talking with ${userName}.` }];
   const client = claude(ASK_FEATURE[ws]);

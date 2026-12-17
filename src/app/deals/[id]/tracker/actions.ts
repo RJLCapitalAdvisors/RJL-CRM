@@ -167,7 +167,7 @@ export async function createFollowUpCampaign(dealId: string, fd: FormData) {
 
   const campaign = await prisma.campaign.create({
     data: {
-      name: `${deal.propertyName ?? deal.name} – follow-up ${new Date().toLocaleDateString("en-US")}`,
+      name: `${deal.propertyName ?? deal.name} – follow-up ${new Date().toLocaleDateString("en-US", { timeZone: "America/New_York" })}`,
       mode: "OUTREACH",
       followUp: true,
       dealId,

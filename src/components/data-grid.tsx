@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { dateZone } from "@/lib/format";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { GripVertical } from "lucide-react";
@@ -26,7 +27,7 @@ const opt = (o: string | GridOption): GridOption => (typeof o === "string" ? { v
 const fmtDate = (v: unknown) => {
   if (!v) return "";
   const d = new Date(String(v));
-  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleDateString("en-US", { timeZone: dateZone(d), month: "short", day: "numeric", year: "numeric" });
 };
 const toDateInput = (v: unknown) => {
   if (!v) return "";

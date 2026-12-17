@@ -3,6 +3,7 @@
  * used for both. Kept separate from the RJL Capital Advisors data; where a choice is unclear, the RJL CA
  * conventions apply.
  */
+import { isoDay } from "@/lib/format";
 
 /** Roles, the same word as in RJL Capital Advisors. A company's roles flow to its contacts; Seller is a person-only role. */
 export const IL_SPONSOR = "Sponsor (Yazam)";
@@ -329,7 +330,7 @@ export function providedOn(cat: IlCategory, row: Record<string, unknown>): { lab
     if (v == null || v === "" || v === "[]") return null;
     if (typeof v === "boolean") return v ? "Yes" : "No";
     if (typeof v === "number") return key === "priceNis" ? `₪${v.toLocaleString("en-US")}` : /sqm/i.test(key) ? `${v} m²` : String(v);
-    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (v instanceof Date) return isoDay(v);
     if (typeof v === "string") {
       if (key === "mirpasot") { const list = parseMirpasot(v); return list.length ? `${list.length} (${list.map((m) => [m.sqm != null ? `${m.sqm} m²` : null, m.direction, m.sukka ? `sukka ${m.sukka}` : null].filter(Boolean).join(" ")).filter(Boolean).join("; ")})` : null; }
       if (/^\s*\[/.test(v)) { const l = parseJsonList(v).filter((x) => x !== ""); return l.length ? l.join(", ") : null; }

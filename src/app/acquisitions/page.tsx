@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, nyDay } from "@/lib/format";
 import { Item, ItemForm } from "@/app/dash-item";
 import { aqFullName, aqRoleColor, lines, parseJsonList, propertyLine } from "@/lib/acquisitions";
 import { dismissCallBack } from "./actions";
@@ -17,9 +17,9 @@ export const dynamic = "force-dynamic";
  * to; it stays until dismissed. Calls are tracked on contacts since Sep 22, 2026.
  */
 export default async function AcquisitionsDashboard() {
-  const endOfToday = new Date();
-  endOfToday.setHours(23, 59, 59, 999);
-  const startOfToday = new Date().setHours(0, 0, 0, 0);
+  // a call back day is stored as midnight UTC of that day, so today is New York's calendar day in the same shape
+  const startOfToday = nyDay(new Date());
+  const endOfToday = new Date(startOfToday + 86_400_000 - 1);
   const waiting = await waitingOnShawn();
   const all = await prisma.aqContact.findMany({
     where: { callResult: "Callback", callBackDismissedAt: null, OR: [{ followUpAt: { lte: endOfToday } }, { followUpAt: null, callBackAt: { lte: endOfToday } }] },

@@ -99,7 +99,7 @@ export default async function AqContactPage({ params }: { params: Promise<{ id: 
                     <div className="mb-1 flex items-center justify-between text-xs text-muted">
                       <span>
                         {i === 0 ? "Most recent · " : ""}
-                        {n.createdAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        {n.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                       </span>
                       <form action={deleteAqNote.bind(null, { contactId: c.id }, n.id)}>
                         <button type="submit" className="hover:text-red-700" title="Remove this note">
@@ -139,7 +139,7 @@ export default async function AqContactPage({ params }: { params: Promise<{ id: 
                     <div className="mb-1 flex items-center justify-between text-xs text-muted">
                       <span>
                         {i === 0 ? "Most recent · " : ""}
-                        {t.createdAt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        {t.createdAt.toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
                       </span>
                       <form action={deleteAqTranscript.bind(null, { contactId: c.id }, t.id)}>
                         <button type="submit" className="hover:text-red-700" title="Remove this transcript">

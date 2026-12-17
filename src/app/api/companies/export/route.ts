@@ -1,4 +1,5 @@
 import { currentUser } from "@/lib/current-user";
+import { isoDay } from "@/lib/format";
 import { companyFiltersFrom } from "@/lib/company-filters";
 import { buildCompanyExport, picksFrom } from "@/lib/company-export";
 
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
   for (const k of ["role", "asset"]) if (sp.getAll(k).length) params[k] = sp.getAll(k);
   const filters = companyFiltersFrom(params);
   const { bytes } = await buildCompanyExport(filters, picksFrom(sp));
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = isoDay(new Date());
   const hint = [filters.roles.join("+"), filters.assets.map((a) => (a === "Not available" ? "no asset classes" : a)).join("+")].filter(Boolean).join(" ");
   const name = `Companies${hint ? ` ${hint}` : ""} ${stamp}.xlsx`.replace(/[\\/:*?"<>|]+/g, " ");
   return new Response(new Blob([bytes as BlobPart]), {

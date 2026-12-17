@@ -1,4 +1,5 @@
 import { fullAddress } from "@/lib/zip";
+import { dateZone } from "@/lib/format";
 import { transactionWord, US_STATES } from "@/lib/taxonomy";
 import { cleanBusinessPlan } from "@/lib/style";
 import { uniqueChecklist, factsBlock, parseDetails, type DealLikeForChecklist } from "@/lib/checklist";
@@ -129,7 +130,7 @@ function fmt(key: string, v: unknown): string {
   if (key === "deal.selloutPerFoot") return `${Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   if (["deal.ltv", "deal.ltc", "deal.occupancy", "deal.irr", "deal.yieldOnCost", "deal.capRateY1", "deal.capRateT12", "deal.cashOnCash"].includes(key)) return `${v}%`;
   if (key === "deal.units" || key === "deal.squareFeet") return Number(v).toLocaleString("en-US");
-  if (v instanceof Date) return v.toLocaleDateString("en-US");
+  if (v instanceof Date) return v.toLocaleDateString("en-US", { timeZone: dateZone(v) });
   return String(v);
 }
 

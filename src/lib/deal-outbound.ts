@@ -63,7 +63,7 @@ export async function noteDealSent(opts: { dealId: string; contactId: string | n
         const text = m.body?.contentType === "html" ? emailHtmlToText(m.body.content) : (m.body?.content ?? "");
         if (text.length > 200) {
           await mergeIntoDeal(deal.id, text, m.subject ?? "");
-          await extractDealFacts(deal.id, text, `${m.subject ?? "deal email"} (${opts.when.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`);
+          await extractDealFacts(deal.id, text, `${m.subject ?? "deal email"} (${opts.when.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })})`);
         }
       } catch {
         /* the ticket keeps what it has */

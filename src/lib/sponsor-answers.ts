@@ -1,4 +1,5 @@
 import { claude } from "@/lib/claude";
+import { isoDay } from "@/lib/format";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -113,7 +114,7 @@ export async function detectSponsorAnswers(): Promise<{ emails: number; items: n
           model: "claude-sonnet-5",
           max_tokens: 4000,
           system: SYSTEM,
-          messages: [{ role: "user", content: `Deal: ${dealName}\nSponsor: ${deal.sponsorName ?? ""} (${[m.contact?.firstName, m.contact?.lastName].filter(Boolean).join(" ")})\nEmail date: ${m.occurredAt.toISOString().slice(0, 10)}\nSubject: ${m.subject ?? ""}\nAttachments: ${copy?.hasAttachments ? "yes" : "no"}\n\nOpen questions from investors:\n${openList.join("\n")}\n\nSponsor's email:\n${text.slice(0, 8000)}` }],
+          messages: [{ role: "user", content: `Deal: ${dealName}\nSponsor: ${deal.sponsorName ?? ""} (${[m.contact?.firstName, m.contact?.lastName].filter(Boolean).join(" ")})\nEmail date: ${isoDay(m.occurredAt)}\nSubject: ${m.subject ?? ""}\nAttachments: ${copy?.hasAttachments ? "yes" : "no"}\n\nOpen questions from investors:\n${openList.join("\n")}\n\nSponsor's email:\n${text.slice(0, 8000)}` }],
           output_config: { format: zodOutputFormat(Out) },
         });
         out = res.parsed_output;
@@ -144,7 +145,7 @@ export async function detectSponsorAnswers(): Promise<{ emails: number; items: n
         const answeredDirectly = Boolean(lp?.companyId && directFirms.has(lp.companyId));
         if (answeredDirectly) {
           // the sponsor answered this firm themselves: nothing to pass along, the asks are simply answered
-          await prisma.activity.create({ data: { type: "NOTE", dealId, contactId: ask.contactId, body: `${deal.sponsorName ?? "The sponsor"} answered ${firm} directly (${m.occurredAt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}): ${pairs.map((p) => p.ask).join("; ")}.` } }).catch(() => null);
+          await prisma.activity.create({ data: { type: "NOTE", dealId, contactId: ask.contactId, body: `${deal.sponsorName ?? "The sponsor"} answered ${firm} directly (${m.occurredAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}): ${pairs.map((p) => p.ask).join("; ")}.` } }).catch(() => null);
         } else {
           const existing = await prisma.momentum.findUnique({ where: { dealId_kind_party: { dealId, kind: "SPONSOR_ANSWER", party: firm } } });
           const merged = [...(existing && existing.status === "OPEN" ? parseAnswers(existing.summary) : [])];

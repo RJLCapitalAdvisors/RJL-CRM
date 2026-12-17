@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { fromNyInput, nyInput } from "@/lib/format";
 import { useRouter } from "next/navigation";
 import { cancelScheduleAction, scheduleBlastAction, sendBlastNowAction, sendTestBlastAction, settleHeldBlastAction } from "../actions";
 
@@ -15,7 +16,7 @@ export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stat
   const [pending, start] = useTransition();
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
-  const [at, setAt] = useState(() => (scheduledAt ? scheduledAt.slice(0, 16) : ""));
+  const [at, setAt] = useState(() => (scheduledAt ? nyInput(scheduledAt) : ""));
   const router = useRouter();
   const done = () => {
     router.refresh();
@@ -37,7 +38,7 @@ export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stat
       <div className="text-[11px] text-muted">{label}</div>
     </div>
   );
-  const localAt = scheduledAt ? new Date(scheduledAt).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
+  const localAt = scheduledAt ? new Date(scheduledAt).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
   const working = pending && left !== null ? `Sending… ${left.toLocaleString()} to go. Keep this page open.` : pending ? "Working…" : null;
   return (
     <div className="mx-8 mt-6 space-y-3">
@@ -64,7 +65,7 @@ export function BlastPanel({ campaignId, status, scheduledAt, followUpDays, stat
         ) : status === "DRAFT" || status === "PARTIAL" ? (
           <>
             <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="input w-56 py-1" />
-            <button type="button" className="btn-secondary" disabled={pending || !at} onClick={() => start(async () => { await scheduleBlastAction(campaignId, new Date(at).toISOString()); setNote("Scheduled."); done(); })}>
+            <button type="button" className="btn-secondary" disabled={pending || !at} onClick={() => start(async () => { const moment = fromNyInput(at); if (!moment) return; await scheduleBlastAction(campaignId, moment.toISOString()); setNote("Scheduled."); done(); })}>
               Schedule
             </button>
             <button type="button" className="btn-primary" disabled={pending || stats.pending === 0} onClick={() => { if (window.confirm(`Send now to ${stats.pending.toLocaleString()} people?`)) sendAll(); }}>

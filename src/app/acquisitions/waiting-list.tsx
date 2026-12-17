@@ -41,7 +41,7 @@ export function WaitingList({ items }: { items: Item[] }) {
                   {w.sourceFile && <span className="ml-2 text-xs font-normal text-muted">from {w.sourceFile}</span>}
                 </div>
                 <div className="mt-0.5 text-ink-soft">{w.question}</div>
-                <div className="mt-0.5 text-xs text-muted">Best guess: {LABEL[w.guess]} · held {new Date(w.since).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</div>
+                <div className="mt-0.5 text-xs text-muted">Best guess: {LABEL[w.guess]} · held {new Date(w.since).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}</div>
                 {msg[w.id] && <div className="mt-1 text-xs text-emerald-800">{msg[w.id]}</div>}
               </div>
               <div className="flex shrink-0 flex-wrap justify-end gap-1.5">

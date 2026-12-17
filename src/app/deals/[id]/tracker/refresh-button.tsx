@@ -22,7 +22,7 @@ export function RefreshButton({ dealId }: { dealId: string }) {
           start(async () => {
             setNote(null);
             const r = await refreshReportAction(dealId);
-            setNote(r.ok ? `Updated ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}${r.linked ? ` · ${r.linked} new email${r.linked === 1 ? "" : "s"} tied to the deal` : ""}${r.moved ? ` · ${r.moved} row${r.moved === 1 ? "" : "s"} moved` : ""}` : r.reason);
+            setNote(r.ok ? `Updated ${new Date().toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}${r.linked ? ` · ${r.linked} new email${r.linked === 1 ? "" : "s"} tied to the deal` : ""}${r.moved ? ` · ${r.moved} row${r.moved === 1 ? "" : "s"} moved` : ""}` : r.reason);
             router.refresh();
           })
         }

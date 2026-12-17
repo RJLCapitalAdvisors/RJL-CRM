@@ -444,7 +444,7 @@ export async function syncOutreachReplies(dealId?: string): Promise<{ moved: num
       if (!reply) continue;
       const kind = readReply(reply.subject, reply.body);
       const status = kind === "unsubscribe" || kind === "pass" ? 8 : 4;
-      const when = reply.occurredAt.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      const when = reply.occurredAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
       const said = firstLineWritten(reply.body);
       const note = kind === "unsubscribe" ? `Asked to unsubscribe${said ? `: ${said}` : ""} (${when})` : said ? `${said} (${when})` : null;
       await prisma.dealInvestor.update({ where: { id: r.id }, data: { status, updatedAt: reply.occurredAt, ...(note ? { note: mergeNote(r.note, note), noteDate: reply.occurredAt } : {}) } });

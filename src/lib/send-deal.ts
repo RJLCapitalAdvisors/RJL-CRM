@@ -500,7 +500,7 @@ export async function refreshTicketFromLatest(dealId: string, by?: string): Prom
   if (model && readAlready) return { model: model.name, changes, askFrom: null, askTo: null, already: true };
   if (model) {
     const { mergeIntoDeal, showVal } = await import("@/lib/deal-knowledge");
-    const text = `=== ${model.name} (the latest model, received ${model.receivedAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}; its figures replace older ones) ===\n${model.text}`;
+    const text = `=== ${model.name} (the latest model, received ${model.receivedAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" })}; its figures replace older ones) ===\n${model.text}`;
     const r = await mergeIntoDeal(dealId, text, `Refresh from ${model.name}`, { modelAttached: true, attachments: [model.name], overwriteNumbers: true });
     for (const c of r.changes) changes.push(`${c.label}: ${showVal(c.field, c.from)} to ${showVal(c.field, c.to)}`);
     if (changes.length) await logActivity({ type: "NOTE", body: `Ticket refreshed from ${model.name} on the Send deal page${by ? ` by ${by}` : ""}: ${changes.join("; ")}.`, dealId, companyId: before.sponsorCompanyId });
@@ -533,7 +533,7 @@ export async function reviseDealEmail(opts: { dealId: string; subject: string; h
   const fromModel = /model|underwriting|most recent|latest|updated|newest|they sent|was sent|sent (?:us|over)|attached/i.test(instruction);
   if (aboutFigures) {
     const model = fromModel ? await latestSpreadsheet(opts.dealId) : null;
-    const text = [`INSTRUCTION FROM ${opts.senderName ?? "the team"} (the figures stated here are authoritative wherever they differ from the documents):\n${instruction}`, model ? `\n\n=== ${model.name} (the latest model, received ${model.receivedAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}) ===\n${model.text}` : ""].join("");
+    const text = [`INSTRUCTION FROM ${opts.senderName ?? "the team"} (the figures stated here are authoritative wherever they differ from the documents):\n${instruction}`, model ? `\n\n=== ${model.name} (the latest model, received ${model.receivedAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric" })}) ===\n${model.text}` : ""].join("");
     try {
       const { mergeIntoDeal } = await import("@/lib/deal-knowledge");
       const r = await mergeIntoDeal(opts.dealId, text, "Instruction on the Send deal page", { modelAttached: Boolean(model), attachments: model ? [model.name] : [], overwriteNumbers: true });
