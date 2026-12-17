@@ -9,6 +9,8 @@ import { signatureFor, type FollowUpResult } from "@/lib/followup";
  * exclusive right to approach. Generated from the investor search in "engagement" mode: Jonathan ticks
  * the groups, clicks Done, and the draft opens in his Outlook to review and send.
  * The ticked groups also go onto the deal's progress report as "Deal Not Sent".
+ * The wording is the letter Jonathan sent on Dec 16, 2026: the 30 days sit in the Carveouts line (no separate time period
+ * bullet) and Non-circumvention is one sentence.
  */
 
 const FONT = "font-family:Calibri,Arial,sans-serif;font-size:11pt;";
@@ -23,15 +25,14 @@ export function engagementHtml(opts: { firstName: string | null; sponsor: string
   const { firstName, sponsor, address, groups, signature } = opts;
   const groupList = groups.length ? `<ul style="margin:0 0 0 18pt;">${groups.map((g) => LI(g)).join("")}</ul>` : `<ul style="margin:0 0 0 18pt;">${LI("")}</ul>`;
   return `<div style="${FONT}">
-${P(`Hi${firstName ? ` ${firstName}` : ""} - hope you are well. Please find the below terms of our engagement. If you agree with the terms, please confirm our engagement via email by replying "confirmed."`)}
+${P(`Hi${firstName ? ` ${firstName}` : ""} - hope you are well. Please find the below terms of our engagement. If you agree with the terms, please confirm our engagement via email by replying "confirmed." Thank you!`)}
 <ul style="margin:0 0 0 18pt;">
 ${LI(`<b>Address:</b> ${address}`)}
 ${LI(`<b>Sponsor:</b> ${sponsor}`)}
 ${LI(`<b>Fees:</b> 2% for first deal. Tail to be negotiated.`)}
-${LI(`<b>Carveouts:</b> RJL Capital Advisors shall have the exclusive right to approach the following equity groups. The Sponsor reserves the right to amend this list at their sole discretion. The above fee applies to the below groups and/or any other group that RJL Capital Advisors may introduce to the sponsor:${groupList}`)}
-${LI(`<b>Time Period Of Carveout:</b> The carveout shall remain in effect for thirty (30) days from the date of your confirmation of this engagement. During this period, RJL Capital Advisors shall have exclusive representation and outreach rights to the aforementioned groups.`)}
+${LI(`<b>Carveouts:</b> RJL Capital Advisors shall have the exclusive right to approach the following equity groups for a period of 30 days. The Sponsor reserves the right to amend this list at their sole discretion. The above fee applies to the below groups and/or any other group that RJL Capital Advisors may introduce to the sponsor:${groupList}`)}
 ${LI(`<b>Non-disclosure of list:</b> The Sponsor agrees that the above-listed equity groups shall not be disclosed to any third party outside the Sponsor’s organization, including developers, service providers, or any other external entities. Furthermore, the Sponsor agrees not to utilize the provided list to independently build relationships with the named groups.`)}
-${LI(`<b>Non-circumvention:</b> During the carveout period, the Sponsor agrees not to engage in communications with any of the equity groups listed above without prior written consent from RJL Capital Advisors. In the event that RJL Capital Advisors facilitates an introduction to any equity group for this transaction but the transaction does not close, the Sponsor shall not re-engage with said equity group without RJL Capital Advisors' explicit permission.`)}
+${LI(`<b>Non-circumvention:</b> During the engagement, Sponsor agrees not to engage in communications with any of the equity groups listed above without prior written consent from RJL Capital Advisors.`)}
 ${LI(`<b>Indemnity:</b> RJL Capital Advisors acts solely as an introducer and is not a party to any investment transactions. We make no representations or warranties regarding any investment and assume no liability for any losses or disputes arising from such transactions. Investors and sponsors agree to indemnify and hold RJL Capital Advisors harmless from any claims, damages, or liabilities related to their dealings.`)}
 </ul>
 ${P(`We look forward to working together and achieving successful outcomes for both parties. Should you have any questions or require further clarification, please do not hesitate to reach out.`)}
