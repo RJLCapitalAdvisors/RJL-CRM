@@ -190,7 +190,7 @@ const claudeOutput = (scope: ExtractScope = { assetClass: null, strategy: null }
   interestRate: str("The senior debt's FIXED all-in rate as one number (\"6.1%\"). Empty when the loan is priced as a spread over an index: that goes in rateIndex and rateSpreadBps instead. Never a sentence, never the pref or mezz return, never two loans."),
   rateIndex: z.enum([...RATE_INDEXES, ""]).describe("When the senior debt is priced over an index (SOFR + 300, 275 bps over the 10 year treasury, prime + 1%): the index, one of the listed options (LIBOR counts as SOFR). Empty for a fixed rate or when no pricing is stated."),
   rateSpreadBps: z.number().nullable().describe("The spread over that index in basis points (SOFR + 3% is 300; 275 bps is 275). Null unless rateIndex is set."),
-  lenderType: str(`The kind of lender, one of: ${LENDER_TYPES.join(", ")}, ONLY when the documents state it (a debt fund is "(Debt Fund)"; a bridge loan from a bank is "(Bridge)"; a bank loan is "(Bank Execution)"); never inferred. The lender's own name (BridgeInvest, WesBanco) goes in details.lender, never here.`),
+  lenderType: str(`The kind of lender, one of: ${LENDER_TYPES.join(", ")}, ONLY when the documents state it (a HUD or FHA insured loan, such as a 221(d)(4) or 223(f), is "(HUD)"; a debt fund is "(Debt Fund)"; a bridge loan from a bank is "(Bridge)"; a bank loan is "(Bank Execution)"); never inferred. The lender's own name (BridgeInvest, WesBanco) goes in details.lender, never here.`),
   irr: str("Projected IRR percent as a number (18.4)."),
   capRateT12: str("T12 / trailing / going-in cap rate percent as a number."),
   capRateY1: str("Year 1 cap rate percent as a number."),
