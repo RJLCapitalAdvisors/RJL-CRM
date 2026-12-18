@@ -931,6 +931,7 @@ model DealLaunch {
   status       String    @default("QUEUED") // QUEUED | SENDING | SENT | FAILED | BOUNCED | CANCELLED (the launch was ended by hand, Oct 8, 2026)
   error        String?
   notBefore    DateTime? // held back until then (Microsoft throttled the attachment upload); null = ready
+  scheduledFor DateTime? // the sender asked for it to go at this time (Follow ups page, Dec 18, 2026); null = as soon as it is its turn. Until then the row is not in anyone's line
   attempts     Int       @default(0)
   bytes        Int       @default(0) // attachment bytes this email carries, known at queue time: the pacing gap and the page's countdown come from it (Oct 7, 2026)
   claimedAt    DateTime?

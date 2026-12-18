@@ -32,7 +32,25 @@ const isPassing = (msg: string) => /ErrorItemNotFound|\b50[234]\b|ECONNRESET|ETI
 const backoffMs = (attempt: number) => Math.min(30, 10 * attempt) * 60_000;
 const bytesOf = (src: Awaited<ReturnType<typeof chosenFiles>>) => (src ? src.atts.reduce((t, a) => t + ((a as { size?: number }).size ?? (a as { _bytes?: Uint8Array })._bytes?.byteLength ?? 0), 0) : 0);
 
-export type LaunchStatus = { total: number; sent: number; failed: number; bounced: number; queued: number; nextInMs: number; nextAt: string | null; serverNow: string; gapMs: number; heldUntil: string | null; ahead?: LaunchAhead | null; rows: LaunchRowStatus[] };
+export type LaunchStatus = { total: number; sent: number; failed: number; bounced: number; queued: number; nextInMs: number; nextAt: string | null; serverNow: string; gapMs: number; heldUntil: string | null; scheduledFor?: string | null; ahead?: LaunchAhead | null; rows: LaunchRowStatus[] };
+/**
+ * A send set for a later time (Jonathan, Dec 18, 2026: "send follow ups that hit the mailbox on Monday at 11"). The rows are
+ * queued at once with `scheduledFor`; until that moment they are in nobody's line: the pump does not see them, they hold up no
+ * other campaign from the mailbox, and the minute scheduler stays quiet. From that moment they are ordinary queued emails.
+ */
+export const dueNow = () => ({ OR: [{ scheduledFor: null }, { scheduledFor: { lte: new Date() } }] });
+/** The soonest and the furthest a send may be set for. */
+export const SCHEDULE_MIN_MS = 2 * 60_000;
+export const SCHEDULE_MAX_MS = 30 * 86_400_000;
+/** The time asked for, when it can be kept: at least two minutes out, at most thirty days. Otherwise why not. */
+export function scheduleTime(iso: string | null | undefined, now = Date.now()): { at: Date } | { error: string } | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return { error: "That send time could not be read. Pick the day and time again." };
+  if (at.getTime() < now + SCHEDULE_MIN_MS) return { error: "That send time has passed or is a minute away. Pick a later time, or clear the time to send now." };
+  if (at.getTime() > now + SCHEDULE_MAX_MS) return { error: "That send time is more than thirty days out. Pick a nearer one." };
+  return { at };
+}
 /** Another campaign on the same mailbox goes first: how many of its emails are left, what it is, and about when this one starts. */
 export type LaunchAhead = { emails: number; campaigns: number; name: string; startsAt: string };
 /**
@@ -229,7 +247,8 @@ export async function firstSentMessageId(dealId: string, rowId: string): Promise
 }
 
 /** Put every firm's email in the queue. Nothing is sent here; the first goes out on the first pump. A follow-up replies all on the deal email that firm was sent. */
-export async function queueDealEmails(dealId: string, items: LaunchItem[], mailbox: string, fileKeys?: string[], opts: { followup?: boolean; round?: number } = {}): Promise<void> {
+export async function queueDealEmails(dealId: string, items: LaunchItem[], mailbox: string, fileKeys?: string[], opts: { followup?: boolean; round?: number; sendAt?: Date | null } = {}): Promise<void> {
+  const goesAt = opts.sendAt?.getTime() ?? Date.now(); // the two day rule is measured to the moment it goes, not the moment it is queued
   const kind = opts.followup ? "FOLLOWUP" : "SEND";
   const pageRound = opts.followup ? Math.max(1, opts.round ?? 1) : 1;
   const bytes = await attachmentBytes(dealId, fileKeys);
@@ -249,11 +268,11 @@ export async function queueDealEmails(dealId: string, items: LaunchItem[], mailb
     const round = opts.followup ? Math.max(pageRound, (had?.round ?? 0) + 1) : 1;
     const replyTo = had?.messageId ? { messageId: had.messageId, sentAt: had.sentAt } : first;
     // never two follow-ups to one firm within two days (Jonathan, Oct 1, 2026: Royce got a second one after a single send and the launch)
-    const recent = had && Date.now() - had.sentAt.getTime() < 2 * 86_400_000 ? had : null;
+    const recent = had && goesAt - had.sentAt.getTime() < 2 * 86_400_000 ? had : null;
     const error = !people.length ? (picked.length ? "unsubscribed: they asked off our emails; nobody else picked" : "nobody with an email picked") : opts.followup && recent ? `followed up ${recent.sentAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}; a firm gets at most one follow-up every two days` : opts.followup && !replyTo ? "no sent deal email on record to reply to" : null;
     await prisma.dealLaunch.create({
       // the sender's own signature and CC list, whoever rendered the email (Oct 27, 2026: Aviel sent Jonathan's signature and copied himself)
-      data: { dealId, rowId: row.id, mailbox, kind, round, replyToMessageId: replyTo?.messageId ?? null, toContactIds: toJson(people.map((p) => p.id)), cc: toJson(ccFor(mailbox, item.cc ?? [])), subject: item.subject, html: await withSenderSignature(item.html, mailbox), fileKeys: fileKeys ? toJson(fileKeys) : null, bytes, status: error ? "FAILED" : "QUEUED", error },
+      data: { dealId, rowId: row.id, mailbox, kind, round, replyToMessageId: replyTo?.messageId ?? null, toContactIds: toJson(people.map((p) => p.id)), cc: toJson(ccFor(mailbox, item.cc ?? [])), subject: item.subject, html: await withSenderSignature(item.html, mailbox), fileKeys: fileKeys ? toJson(fileKeys) : null, bytes, status: error ? "FAILED" : "QUEUED", error, scheduledFor: error ? null : opts.sendAt ?? null },
     });
   }
 }
@@ -286,7 +305,7 @@ async function waitFor(mailbox: string, gapMs = LAUNCH_GAP_MS): Promise<number> 
   return Math.max(0, (await lastSendMark(mailbox)) + gapMs - Date.now());
 }
 /** Queued emails that may go now (none held back by a throttle wait). */
-const ready = (mailbox: string) => ({ mailbox, status: "QUEUED", OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] });
+const ready = (mailbox: string) => ({ mailbox, status: "QUEUED", AND: [{ OR: [{ notBefore: null }, { notBefore: { lte: new Date() } }] }, dueNow()] });
 /**
  * One campaign at a time from a mailbox (Jonathan, Nov 25, 2026: a new reach out started while another is still going out
  * "only starts sending once the first one finishes"). A campaign is one deal's send or its follow-ups (dealId and kind). The
@@ -317,7 +336,7 @@ export function aheadOf<T extends Waiting>(waiting: T[], mine: { dealId: string;
 }
 /** The next email a mailbox sends: the oldest ready one of the campaign at the head of its line (none while that campaign sits out a hold). */
 async function nextInLine(mailbox: string) {
-  const head = await prisma.dealLaunch.findFirst({ where: { mailbox, status: "QUEUED" }, orderBy: { createdAt: "asc" }, select: { dealId: true, kind: true } });
+  const head = await prisma.dealLaunch.findFirst({ where: { mailbox, status: "QUEUED", ...dueNow() }, orderBy: { createdAt: "asc" }, select: { dealId: true, kind: true } });
   if (!head) return null;
   return prisma.dealLaunch.findFirst({ where: { ...ready(mailbox), dealId: head.dealId, kind: head.kind }, orderBy: { createdAt: "asc" } });
 }
@@ -343,7 +362,7 @@ export async function pumpLaunches(mailbox: string, budgetMs = 8_000): Promise<{
   const started = Date.now();
   let sent = 0;
   const cache = new Map<string, Awaited<ReturnType<typeof chosenFiles>>>();
-  if (!graphConfigured()) return { sent: 0, remaining: await prisma.dealLaunch.count({ where: { mailbox, status: "QUEUED" } }) };
+  if (!graphConfigured()) return { sent: 0, remaining: await prisma.dealLaunch.count({ where: { mailbox, status: "QUEUED", ...dueNow() } }) };
   await sweepStale();
   for (;;) {
     const next = await nextInLine(mailbox); // one campaign at a time: the head campaign's emails, oldest first
@@ -425,12 +444,12 @@ export async function pumpLaunches(mailbox: string, budgetMs = 8_000): Promise<{
     if (Date.now() - started > budgetMs) break;
   }
   void bytesOf;
-  return { sent, remaining: await prisma.dealLaunch.count({ where: { mailbox, status: "QUEUED" } }) };
+  return { sent, remaining: await prisma.dealLaunch.count({ where: { mailbox, status: "QUEUED", ...dueNow() } }) };
 }
 
 /** Every mailbox with something queued gets a pump. Called from page loads and the cron so a closed tab does not strand a launch. */
 export async function pumpAllLaunches(budgetMs = 45_000): Promise<number> {
-  const boxes = await prisma.dealLaunch.findMany({ where: { status: "QUEUED" }, distinct: ["mailbox"], select: { mailbox: true } });
+  const boxes = await prisma.dealLaunch.findMany({ where: { status: "QUEUED", ...dueNow() }, distinct: ["mailbox"], select: { mailbox: true } });
   let sent = 0;
   const started = Date.now();
   for (const b of boxes) sent += (await pumpLaunches(b.mailbox, Math.max(2_000, budgetMs - (Date.now() - started))).catch(() => ({ sent: 0 }))).sent;
@@ -444,7 +463,7 @@ export async function pumpAllLaunches(budgetMs = 45_000): Promise<number> {
 export async function launchStatus(dealId: string, kind: "SEND" | "FOLLOWUP" = "SEND"): Promise<LaunchStatus> {
   await sweepStale();
   const since = new Date(Date.now() - 7 * 86_400_000); // a bounce can arrive a day later; the firm still has to show as bounced
-  const rows = await prisma.dealLaunch.findMany({ where: { dealId, kind, createdAt: { gte: since }, NOT: { status: "CANCELLED" } }, orderBy: { createdAt: "asc" }, select: { rowId: true, status: true, error: true, mailbox: true, notBefore: true, bytes: true, toContactIds: true } });
+  const rows = await prisma.dealLaunch.findMany({ where: { dealId, kind, OR: [{ createdAt: { gte: since } }, { scheduledFor: { gte: since } }], NOT: { status: "CANCELLED" } }, orderBy: { createdAt: "asc" }, select: { rowId: true, status: true, error: true, mailbox: true, notBefore: true, scheduledFor: true, bytes: true, toContactIds: true } });
   const latest = new Map<string, (typeof rows)[number]>();
   for (const r of rows) latest.set(r.rowId, r);
   // who each firm's email went to, and who it bounced for, across every send to it this week (a send to the replacement after a bounce adds to it)
@@ -474,6 +493,9 @@ export async function launchStatus(dealId: string, kind: "SEND" | "FOLLOWUP" = "
   const holds = list.filter((r) => r.status === "QUEUED" && r.notBefore && r.notBefore.getTime() > Date.now()).map((r) => r.notBefore!.getTime());
   const allHeld = holds.length > 0 && holds.length === n(["QUEUED"]);
   const heldUntil = allHeld ? new Date(Math.min(...holds)).toISOString() : null;
+  // everything still waiting is set for a later time: the page says when, and nothing counts down
+  const later = list.filter((r) => r.status === "QUEUED" && r.scheduledFor && r.scheduledFor.getTime() > Date.now()).map((r) => r.scheduledFor!.getTime());
+  const scheduledFor = later.length > 0 && later.length === n(["QUEUED", "SENDING"]) ? new Date(Math.min(...later)).toISOString() : null;
   // the next email in line for this mailbox (any deal) sets the gap; the countdown on the page is this moment, not a guess
   const nextRow = mailbox ? await nextInLine(mailbox) : null;
   const gapMs = gapForBytes(nextRow?.bytes ?? list.find((r) => r.status === "QUEUED")?.bytes ?? 0);
@@ -482,7 +504,7 @@ export async function launchStatus(dealId: string, kind: "SEND" | "FOLLOWUP" = "
   // another campaign on this mailbox goes first (one at a time): say whose, how many emails are left of it, and about when this one starts
   let ahead: LaunchAhead | null = null;
   if (mailbox && n(["QUEUED"]) > 0) {
-    const a = aheadOf(await prisma.dealLaunch.findMany({ where: { mailbox, status: "QUEUED" }, select: { dealId: true, kind: true, createdAt: true, bytes: true, notBefore: true } }), { dealId, kind });
+    const a = aheadOf(await prisma.dealLaunch.findMany({ where: { mailbox, status: "QUEUED", ...dueNow() }, select: { dealId: true, kind: true, createdAt: true, bytes: true, notBefore: true } }), { dealId, kind });
     if (a.first) {
       const name = (await prisma.deal.findUnique({ where: { id: a.first.dealId }, select: { name: true } }))?.name ?? "another send";
       ahead = { emails: a.rows.length, campaigns: a.campaigns, name: a.first.kind === "FOLLOWUP" ? `${name} (follow-ups)` : name, startsAt: new Date(Math.max(mark, now, a.holdUntil) + a.gapsMs).toISOString() };
@@ -490,5 +512,5 @@ export async function launchStatus(dealId: string, kind: "SEND" | "FOLLOWUP" = "
   }
   const due = ahead ? new Date(ahead.startsAt).getTime() : Math.max(mark + gapMs, heldUntil ? Math.min(...holds) : 0, now);
   const sendingNow = list.some((r) => r.status === "SENDING");
-  return { total: list.length, sent: n(["SENT"]), failed: n(["FAILED"]), bounced: n(["BOUNCED"]), queued: n(["QUEUED", "SENDING"]), nextInMs: due - now, nextAt: n(["QUEUED", "SENDING"]) > 0 ? new Date(sendingNow ? now : due).toISOString() : null, serverNow: new Date(now).toISOString(), gapMs, heldUntil, ahead, rows: list.map((r) => ({ rowId: r.rowId, status: r.status, error: r.error, ...reachOf(r.rowId) })) };
+  return { total: list.length, sent: n(["SENT"]), failed: n(["FAILED"]), bounced: n(["BOUNCED"]), queued: n(["QUEUED", "SENDING"]), nextInMs: due - now, nextAt: scheduledFor ?? (n(["QUEUED", "SENDING"]) > 0 ? new Date(sendingNow ? now : due).toISOString() : null), serverNow: new Date(now).toISOString(), gapMs, heldUntil, scheduledFor, ahead: scheduledFor ? null : ahead, rows: list.map((r) => ({ rowId: r.rowId, status: r.status, error: r.error, ...reachOf(r.rowId) })) };
 }

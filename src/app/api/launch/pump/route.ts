@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { pumpAllLaunches, scanLaunchBounces } from "@/lib/launch-queue";
+import { dueNow, pumpAllLaunches, scanLaunchBounces } from "@/lib/launch-queue";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ async function run(req: Request) {
   const key = url.searchParams.get("key");
   const secret = process.env.CRON_SECRET;
   if (!secret || key !== secret) return new Response("Unauthorized", { status: 401 });
-  const queued = await prisma.dealLaunch.count({ where: { status: "QUEUED" } });
+  const queued = await prisma.dealLaunch.count({ where: { status: "QUEUED", ...dueNow() } }); // a send set for a later time is not waiting yet
   if (queued === 0) {
     // nothing to send: just the bounce scan for mailboxes that launched lately (incremental, a second or two)
     const recent = await prisma.dealLaunch.findMany({ where: { status: "SENT", createdAt: { gte: new Date(Date.now() - 3 * 86_400_000) } }, distinct: ["mailbox"], select: { mailbox: true } });
@@ -26,7 +26,7 @@ async function run(req: Request) {
   // (the wait shrinks by sixty seconds a minute until it fits), which keeps every send within a few seconds of its due time
   const budget = url.searchParams.get("quick") === "1" ? 8_000 : 55_000;
   const sent = await pumpAllLaunches(budget).catch(() => 0);
-  const left = await prisma.dealLaunch.count({ where: { status: "QUEUED" } }).catch(() => 0);
+  const left = await prisma.dealLaunch.count({ where: { status: "QUEUED", ...dueNow() } }).catch(() => 0);
   console.log("launch pump:", sent, "sent,", left, "left");
   return Response.json({ ok: true, queued, sent, left });
 }

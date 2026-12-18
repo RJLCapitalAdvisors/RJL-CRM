@@ -52,4 +52,11 @@ export const followupAddressTo = (sentTo: string[], starredOnSend: string[] | un
 };
 
 /** The people the greeting names before anyone touches it: starred on the company page, else the row's person. */
+/**
+ * An email with no words in its body is not an edit, whatever it was saved as (Dec 18, 2026: the Follow ups page sat waiting on
+ * its template, a click in the still-empty editor was taken for an edit, and the page saved an empty General marked "edited",
+ * which then kept the template out every time the page opened: no subject, no text).
+ */
+export const emptyEmail = (d: { html?: string | null } | null | undefined): boolean => !(d?.html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#8203;|[\u200b\u00a0]/g, " ").trim();
+
 export const autoGreet = (f: PickFirm) => (f.addressTo?.length ? f.addressTo : [f.primaryContactId]);

@@ -15,8 +15,15 @@ import { ReachFileAdd } from "@/components/reach-file-add";
 import { fileDrag } from "@/components/file-drag";
 import { EmailRow, type EmailRowData } from "@/components/email-row";
 import { statusOf } from "@/lib/tracker";
-import { autoGreet, autoTo as autoToFor, keepsSaved, touchedByHand } from "@/lib/send-picks";
+import { autoGreet, autoTo as autoToFor, emptyEmail, keepsSaved, touchedByHand } from "@/lib/send-picks";
 import type { LaunchStatus } from "@/lib/launch-queue";
+import { fromNyInput } from "@/lib/format";
+
+/** Something is going out now (as opposed to all of it waiting for a set time): the page follows it. */
+const goingNow = (st: LaunchStatus) => st.queued > 0 && !st.scheduledFor;
+
+/** A send time as the page says it: "Mon, Dec 21, 11:00 AM", always on the New York clock. */
+const nyWhen = (d: Date | string) => new Date(d).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 export type Person = { id: string; name: string; firstName?: string; lastName?: string | null; email: string; title: string | null; bounced?: boolean; unsubscribed?: boolean; phone?: string | null; linkedin?: string | null; lastActivityAt?: string | null };
 export type Firm = { rowId: string; status: number; company: string; domain: string | null; people: Person[]; primaryContactId: string; addressTo?: string[]; picks?: string[]; extraContactIds: string[]; defaultContactIds: string[]; rotated?: { contactId: string; quiet: { name: string; at: string }[] } | null; openingLine: string | null; bodyOverride: string | null; draftOpen: boolean; followupTo?: string | null; sentOn?: string | null; sentEmail?: EmailRowData | null; followups?: number; departures?: { contactId: string; name: string; replacements: string[] }[]; unreached?: boolean };
@@ -221,7 +228,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   };
   const [to, setTo] = useState<Record<string, Set<string>>>(() => Object.fromEntries(firms.map((f) => [f.rowId, swapDeparted(f, new Set((savedStands(f) ? saved?.to?.[f.rowId] : null)?.filter((id) => f.people.some((p) => p.id === id)) ?? autoTo(f)), initialTicked)]))); // Follow ups: the people the deal email went to, every time
   const [autoTicked] = useState<Set<string>>(initialTicked);
-  const [general, setGeneral] = useState<Draft | null>(saved?.general ?? null);
+  const [general, setGeneral] = useState<Draft | null>(saved?.general && !emptyEmail(saved.general) ? saved.general : null); // a saved General with nothing in it is no General
   const [cc, setCc] = useState<string>(saved?.cc ?? ""); // copied on every firm's email (teammates, usually)
   const ccList = () => cc.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x.includes("@"));
   const [drafts, setDrafts] = useState<Record<string, FirmDraft>>(() => Object.fromEntries(Object.entries(saved?.drafts ?? {}).map(([k, v]) => [k, "edits" in v ? v : { edits: [], touched: true, html: v.html, subject: v.subject }]))); // firms whose email was edited on its own: block edits over the General email
@@ -247,7 +254,19 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
   };
   const [current, setCurrent] = useState<string>(GENERAL);
   const [picker, setPicker] = useState<string | null>(null);
-  const [launching, setLaunching] = useState(Boolean(initialLaunch && initialLaunch.queued > 0)); // a launch still running resumes when the page opens
+  const [launching, setLaunching] = useState(Boolean(initialLaunch && initialLaunch.queued > 0 && !initialLaunch.scheduledFor)); // a launch still running resumes when the page opens
+  // follow-ups set for a later time (Jonathan, Dec 18, 2026: "send follow ups that hit the mailbox on Monday at 11"): the box's value
+  // (a day and time on the New York clock; empty = now), and the time the ones already queued are set for
+  const [sendAt, setSendAt] = useState("");
+  const [scheduledFor, setScheduledFor] = useState<string | null>(initialLaunch?.queued ? initialLaunch.scheduledFor ?? null : null);
+  // when that time comes with the page still open, it starts following the send like any launch
+  useEffect(() => {
+    if (!scheduledFor) return;
+    const ms = new Date(scheduledFor).getTime() - Date.now();
+    if (ms > 2_000_000_000) return; // further out than a timer holds: the next page load picks it up
+    const t = setTimeout(() => { setScheduledFor(null); setLaunching(true); }, Math.max(0, ms) + 5_000);
+    return () => clearTimeout(t);
+  }, [scheduledFor]);
   const [note, setNote] = useState<string | null>(null);
   const [ask, setAsk] = useState("");
   const [pending, start] = useTransition();
@@ -346,7 +365,8 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     lastReload.current = reload;
     // edited in this session or saved as edited earlier: kept (Oct 8, 2026: a tab switch rebuilt Jonathan's follow-up note from the default
     // because only the state saved before the page opened was consulted, and the autosave then wrote the default over his work)
-    const keepEdits = !resetNow && (Boolean(general?.touched) || Boolean(saved?.general?.touched)) && (followup || saved?.templateId === templateId || general?.touched);
+    // an empty email is never "edits to keep" (emptyEmail in send-picks.ts)
+    const keepEdits = !resetNow && ((Boolean(general?.touched) && !emptyEmail(general)) || (Boolean(saved?.general?.touched) && !emptyEmail(saved?.general))) && (followup || saved?.templateId === templateId || general?.touched);
     const t = setTimeout(() => !cancelled && setRendering(true), 0);
     (followup ? previewFollowupEmail(dealId, round) : previewGeneralEmail(dealId, templateId))
       .then((r) => {
@@ -356,7 +376,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
           let keptFields: string[] = [];
           let staleFields: string[] = [];
           setGeneral((g) => {
-            if (!g) return { subject: r.subject, html: r.html, touched: false, fields: dealFieldsOf(r.html) };
+            if (!g || emptyEmail(g)) return { subject: r.subject, html: r.html, touched: false, fields: dealFieldsOf(r.html) };
             // the ticket's numbers go in where nothing was changed; a paragraph edited here or by a revision stands (Oct 8, 2026)
             const merged = refreshDealFields(g.html, r.html, g.fields);
             if (merged == null) {
@@ -535,7 +555,8 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
         return { ...s, [cur.rowId]: { edits, touched: true, ...keepSubject } };
       });
     } else {
-      setGeneral((g) => (g && g.html === html ? g : { subject: g?.subject ?? "", html, touched: true, fields: g?.fields }));
+      // before the General email has arrived there is nothing to edit: a click in the empty editor is not an edit
+      setGeneral((g) => (!g || g.html === html ? g : { subject: g.subject, html, touched: true, fields: g.fields }));
     }
   };
 
@@ -590,7 +611,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
       const r = await launchAction(dealId, [{ rowId: f.rowId, toContactIds: ids, subject: d?.subject ?? "", html: d?.html ?? "", cc: ccList() }], [...chosenFiles], mode, round);
       if (!r.ok) return setNote(r.reason);
       applyStatus(r.status);
-      if (r.status.queued > 0) setLaunching(true);
+      if (goingNow(r.status)) setLaunching(true);
     });
   };
 
@@ -667,22 +688,33 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
       setTimeout(() => document.getElementById(`firm-${noPeople[0].rowId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 0);
       return setNote(`Nobody picked at ${names.join(", ")}: use the ▾ on the firm to pick who gets it, or x to leave it out.`);
     }
+    const at = followup && sendAt ? fromNyInput(sendAt) : null;
+    if (followup && sendAt && !at) return setNote("That send time could not be read. Pick the day and time again, or clear it to send now.");
     if (!armed || Date.now() - armed > 10_000) {
       setArmed(Date.now());
+      if (at) {
+        // a time that has passed is refused by the server on the second click, with the reason
+        const mins = Math.max(1, Math.round((items.length * gapS) / 60));
+        return setNote(`Ready: ${items.length} follow-up${items.length === 1 ? "" : "s"} set for ${nyWhen(at)}, New York time. The first goes then and the rest follow one every ${gapS} seconds, about ${mins} minute${mins === 1 ? "" : "s"} for all of them. A firm that answers before then gets none. Click SCHEDULE again to confirm.`);
+      }
       const chosenMb = files.filter((f) => chosenFiles.has(f.key)).reduce((t, f) => t + (f.size || 0), 0) / 1_000_000;
       const heavy = chosenMb >= 8 || files.some((f) => chosenFiles.has(f.key) && /\.xlsm$/i.test(f.name)) ? ` Heads up: ${chosenMb.toFixed(1)} MB of attachments${files.some((f) => chosenFiles.has(f.key) && /\.xlsm$/i.test(f.name)) ? " including a macro-enabled workbook" : ""}; recipient spam filters refuse heavy sends more often (one did on Oct 19, 2026). A refused email goes again on its own without attachments.` : "";
       setNote(`Ready: ${items.length} individual email${items.length === 1 ? "" : "s"}, one at a time (every ${gapS} seconds or longer, set by the attachments' size), ${chosenFiles.size} attachment${chosenFiles.size === 1 ? "" : "s"} each. Click LAUNCH again to send.${heavy}`);
       return;
     }
     setArmed(null);
-    setNote(`Sending the first of ${items.length}${chosenFiles.size ? ", uploading its attachments" : ""}…`);
+    setNote(at ? `Scheduling ${items.length} for ${nyWhen(at)}…` : `Sending the first of ${items.length}${chosenFiles.size ? ", uploading its attachments" : ""}…`);
     setResults((s) => ({ ...s, ...Object.fromEntries(items.map((i) => [i.rowId, { ok: false, pending: true }])) }));
     start(async () => {
       try {
-        const r = await launchAction(dealId, items, [...chosenFiles], mode, round);
-        if (!r.ok) return setNote(r.reason);
+        const r = await launchAction(dealId, items, [...chosenFiles], mode, round, at ? at.toISOString() : null);
+        if (!r.ok) {
+          setResults((s) => Object.fromEntries(Object.entries(s).filter(([k, v]) => !(v.pending && items.some((i) => i.rowId === k)))));
+          return setNote(r.reason);
+        }
         applyStatus(r.status);
-        if (r.status.queued > 0) setLaunching(true);
+        if (r.status.scheduledFor) setSendAt("");
+        else if (goingNow(r.status)) setLaunching(true);
         else router.refresh();
       } catch (e) {
         setNote(`Launch did not start: ${e instanceof Error ? e.message : String(e)}. Nothing was sent. Try again, or tell Claude what this says.`);
@@ -707,10 +739,14 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     const skew = Date.now() - new Date(st.serverNow).getTime();
     // another campaign from this mailbox goes first: no seconds countdown, the note says when this one starts
     const ahead = st.queued > 0 && !held ? st.ahead ?? null : null;
-    setNextAt(st.queued > 0 && !held && !ahead && st.nextAt ? new Date(st.nextAt).getTime() + skew : null);
+    const later = st.queued > 0 ? st.scheduledFor ?? null : null;
+    setScheduledFor(later);
+    setNextAt(st.queued > 0 && !held && !ahead && !later && st.nextAt ? new Date(st.nextAt).getTime() + skew : null);
     setGapS(Math.round(st.gapMs / 1000));
     setNote(
-      st.queued > 0
+      later
+        ? `${st.queued} follow-up${st.queued === 1 ? "" : "s"} set for ${nyWhen(later)}, New York time. ${st.queued === 1 ? "It goes" : "They go"} on ${st.queued === 1 ? "its" : "their"} own then, one every ${Math.round(st.gapMs / 1000)} seconds, whether or not this page is open. A firm that answers before then gets none. "Cancel scheduled follow-ups" takes ${st.queued === 1 ? "it" : "them"} back.`
+        : st.queued > 0
         ? held
           ? `${st.sent} of ${st.total} sent · ${st.queued} waiting. Microsoft paused attachment uploads from your mailbox for a few minutes (too many megabytes in a short time); sending resumes on its own at ${held.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}. Nothing is lost; the server keeps going whether or not this page is open.`
           : ahead
@@ -749,7 +785,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
       const r = await launchAction(dealId, [{ rowId: f.rowId, toContactIds: ids, subject: d?.subject ?? "", html: d?.html ?? "", cc: ccList() }], [...chosenFiles], mode, round);
       if (!r.ok) return setNote(r.reason);
       applyStatus(r.status);
-      if (r.status.queued > 0) setLaunching(true);
+      if (goingNow(r.status)) setLaunching(true);
     });
   };
   useEffect(() => {
@@ -759,9 +795,9 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
       const st = await pumpLaunchAction(dealId, mode).catch(() => null);
       if (!live || !st) return;
       applyStatus(st);
-      if (st.queued === 0) {
-        setLaunching(false);
-        router.refresh();
+      if (!goingNow(st)) {
+        setLaunching(false); // done, or all that is left waits for its set time
+        if (st.queued === 0) router.refresh();
       }
     };
     const t = setInterval(tick, 5000);
@@ -811,7 +847,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
         }
         return { ...s, [cur.rowId]: { edits: prev?.edits ?? [], touched: true, subject: value, subjectBase: general.subject } };
       });
-    } else setGeneral((g) => ({ subject: value, html: g?.html ?? "", touched: true, fields: g?.fields }));
+    } else setGeneral((g) => (g ? { subject: value, html: g.html, touched: true, fields: g.fields } : g));
   };
 
   // the newest model goes into the ticket, then the emails re-flow from it around the edits (Jonathan, Oct 26, 2026)
@@ -1315,22 +1351,31 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
           {countdown != null && launching && <span className="ml-2 tabular-nums text-ink">{countdown > 0 ? `next in ${countdown}s` : "sending now…"}</span>}
         </div>
         <div className="flex items-center gap-2">
-          {launching && (
+          {followup && !launching && !scheduledFor && (
+            <label className="flex items-center gap-1.5 text-xs text-muted" title="Leave empty to send now. With a day and time, the follow-ups wait and go on their own then, the first at that minute and the rest one after another. The time is New York time wherever you are.">
+              Send at
+              <input type="datetime-local" value={sendAt} onChange={(e) => { setSendAt(e.target.value); setArmed(null); }} className="input w-52 py-1 text-xs" />
+              <span>New York time</span>
+            </label>
+          )}
+          {(launching || scheduledFor) && (
             <button
               type="button"
               className="btn-secondary border-red-600 text-red-700"
               disabled={pending}
-              title="Nothing more goes out of this launch; what was sent stays sent. Use it when an old launch is stuck or no longer wanted."
+              title={scheduledFor ? "Takes the scheduled follow-ups back: none of them goes out." : "Nothing more goes out of this launch; what was sent stays sent. Use it when an old launch is stuck or no longer wanted."}
               onClick={() =>
                 start(async () => {
+                  const wasSet = Boolean(scheduledFor) && !launching;
                   const r = await cancelLaunchAction(dealId, mode);
                   applyStatus(r.status);
                   setLaunching(false);
+                  if (wasSet) return setNote(`Scheduled follow-ups cancelled: ${r.ended} will not go out. Nothing was sent.`);
                   setNote(`Launch ended: ${r.ended} email${r.ended === 1 ? "" : "s"} that had not gone out ${r.ended === 1 ? "was" : "were"} cancelled. ${r.status.sent} of ${r.status.total} had been sent.`);
                 })
               }
             >
-              End this launch
+              {scheduledFor ? "Cancel scheduled follow-ups" : "End this launch"}
             </button>
           )}
           {!launching && Object.values(results).some((r) => !r.ok && !r.pending) && (
@@ -1343,7 +1388,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                   const r = await retryFailedAction(dealId, mode);
                   if (!r.ok) return setNote(r.reason);
                   applyStatus(r.status);
-                  if (r.status.queued > 0) setLaunching(true);
+                  if (goingNow(r.status)) setLaunching(true);
                 })
               }
             >
@@ -1357,7 +1402,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
             {cur && armedOne?.rowId === cur.rowId ? `Send this one: click again (${cur.company})` : "Send this one"}
           </button>
           <button type="button" className="btn-primary px-5" disabled={pending || launching} onClick={launch}>
-            {pending ? "Working…" : launching ? "Sending…" : armed && Date.now() - armed <= 10_000 ? (followup ? "SEND FOLLOW-UPS: click again" : "LAUNCH: click again to send") : followup ? "SEND FOLLOW-UPS" : "LAUNCH"}
+            {pending ? "Working…" : launching ? "Sending…" : armed && Date.now() - armed <= 10_000 ? (followup ? (sendAt ? "SCHEDULE FOLLOW-UPS: click again" : "SEND FOLLOW-UPS: click again") : "LAUNCH: click again to send") : followup ? (sendAt ? "SCHEDULE FOLLOW-UPS" : "SEND FOLLOW-UPS") : "LAUNCH"}
           </button>
         </div>
       </div>

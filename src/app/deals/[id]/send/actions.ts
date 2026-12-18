@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { prisma } from "@/lib/db";
 import { currentUser } from "@/lib/current-user";
 import { createSendDrafts, finalizeEngagement, renderDealEmail, renderGeneralDealEmail, reviseDealEmail, sendPreviewToSelf, type LaunchItem, type SendItem } from "@/lib/send-deal";
-import { cancelLaunch, kickPump, launchStatus, pumpLaunches, queueDealEmails, retryFailed, type LaunchStatus } from "@/lib/launch-queue";
+import { cancelLaunch, kickPump, launchStatus, pumpLaunches, queueDealEmails, retryFailed, scheduleTime, type LaunchStatus } from "@/lib/launch-queue";
 
 type Mode = "send" | "followup";
 const KIND = (mode: Mode) => (mode === "followup" ? "FOLLOWUP" : "SEND") as "SEND" | "FOLLOWUP";
@@ -82,15 +82,20 @@ export async function createSendDraftsAction(dealId: string, templateId: string,
 }
 
 /** LAUNCH: queue one email per firm, send the first now, the rest one every 30 seconds while the page keeps pumping. */
-export async function launchAction(dealId: string, items: LaunchItem[], fileKeys?: string[], mode: Mode = "send", round = 1) {
+export async function launchAction(dealId: string, items: LaunchItem[], fileKeys?: string[], mode: Mode = "send", round = 1, sendAt?: string | null) {
   const me = await currentUser();
   if (!me) return { ok: false as const, reason: "Sign in with Microsoft (bottom of the sidebar) so the emails go from your own mailbox." };
   const other = await reachOutOwnedByOther(dealId, me.id);
   if (other) return { ok: false as const, reason: `This is ${other}'s reach out: its emails and follow-ups go from ${other}'s mailbox, so ${other} launches them. Start your own from Sponsor search or Investor search.` };
-  await queueDealEmails(dealId, items, me.email, fileKeys, { followup: mode === "followup", round });
-  await pumpLaunches(me.email, 5_000);
-  // the server keeps sending on its own from here (the pump route calls itself while anything is queued)
-  await drive(me.email);
+  // follow-ups set for a later time (Dec 18, 2026): queued now, sent by the minute scheduler from that moment on
+  const when = mode === "followup" ? scheduleTime(sendAt) : null;
+  if (when && "error" in when) return { ok: false as const, reason: when.error };
+  await queueDealEmails(dealId, items, me.email, fileKeys, { followup: mode === "followup", round, sendAt: when?.at ?? null });
+  if (!when) {
+    await pumpLaunches(me.email, 5_000);
+    // the server keeps sending on its own from here (the pump route calls itself while anything is queued)
+    await drive(me.email);
+  }
   revalidatePath(`/deals/${dealId}`);
   revalidatePath(`/deals/${dealId}/tracker`);
   revalidatePath(`/deals/${dealId}/send`);
