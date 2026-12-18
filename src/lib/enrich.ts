@@ -13,6 +13,10 @@ import { nameFromDomain } from "@/lib/domains";
  *   - Investor criteria are never touched. Only SPONSORS get asset classes (and focus markets) filled
  *     from their website, and only when those are still blank.
  * Never overwrites something Jonathan typed; description and enrichedAt are always refreshed.
+ *
+ * Cost (Jonathan, Dec 18, 2026: $80 in two weeks): a read made on its own (an email to a sponsor, a new company)
+ * happens at most once in 30 days and only while the record still has a blank the website could fill. Only the
+ * "Refresh from website" button reads regardless. The reading model is the small one, Claude Haiku 5.5.
  */
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) RJL-CRM/1.0";
@@ -96,11 +100,11 @@ const SYSTEM = `You read a real-estate-industry company's website text and fill 
 export async function extractCompany(snap: SiteSnapshot): Promise<Extracted> {
   const client = claude("company-enrich");
   const res = await client.messages.parse({
-    model: "claude-sonnet-5",
-    max_tokens: 2000,
+    model: "claude-haiku-5-5",
+    max_tokens: 4000, // the model's thinking counts against this, so leave room around a 300 token answer
     system: SYSTEM,
     messages: [{ role: "user", content: `URL: ${snap.url}\nTitle: ${snap.title ?? ""}\nSite name: ${snap.siteName ?? ""}\nMeta description: ${snap.metaDescription ?? ""}\nLinkedIn: ${snap.linkedin ?? ""}\nPhone link: ${snap.phone ?? ""}\n\n${snap.text}` }],
-    output_config: { format: zodOutputFormat(Out) },
+    output_config: { effort: "medium", format: zodOutputFormat(Out) },
   });
   if (!res.parsed_output) throw new Error("no structured output");
   return res.parsed_output;
@@ -121,13 +125,35 @@ const clean = (s: string) => (s && s.trim() ? s.trim() : null);
 
 export type EnrichResult = { ok: boolean; reason?: string; filled: string[] };
 
-/** Read the company's website and fill blanks. `force` re-reads even if enriched recently. */
+const READ_AGAIN_AFTER = 30 * 86_400_000;
+type Blankable = { roles: string; website: string | null; description: string | null; streetAddress: string | null; city: string | null; state: string | null; phone: string | null; linkedin: string | null; yearFounded: number | null; criteria?: { assetClasses: string; geographyNotes: string | null } | null };
+const sponsorOnly = (roles: string) => parseList(roles).includes("Sponsor") && !parseList(roles).some((r) => r === "Investor" || r === "Retail Investor" || r === "Lender");
+
+/** What a website read could still fill on this record. Nothing here means a read would only reword the description. */
+export function blanksLeft(co: Blankable): string[] {
+  const out: string[] = [];
+  for (const k of ["website", "description", "streetAddress", "city", "state", "phone", "linkedin", "yearFounded"] as const) if (!co[k]) out.push(k);
+  if (sponsorOnly(co.roles)) {
+    if (parseList(co.criteria?.assetClasses).length === 0) out.push("assetClasses");
+    if (!co.criteria?.geographyNotes) out.push("geographies");
+  }
+  return out;
+}
+
+/** Whether a read nobody asked for by hand is worth making: never read yet, or 30 days on with a blank still open. */
+export function worthReading(co: Blankable & { enrichedAt: Date | null }, now = Date.now()): boolean {
+  if (!co.enrichedAt) return true;
+  if (now - co.enrichedAt.getTime() < READ_AGAIN_AFTER) return false;
+  return blanksLeft(co).length > 0;
+}
+
+/** Read the company's website and fill blanks. `force` (the button on the company page) reads whatever the record holds. */
 export async function enrichCompany(companyId: string, opts: { force?: boolean } = {}): Promise<EnrichResult> {
   const co = await prisma.company.findUnique({ where: { id: companyId }, include: { criteria: true } });
   if (!co) return { ok: false, reason: "not found", filled: [] };
   const domain = co.domain ?? co.website?.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "") ?? null;
   if (!domain) return { ok: false, reason: "no domain or website on file", filled: [] };
-  if (!opts.force && co.enrichedAt && Date.now() - co.enrichedAt.getTime() < 30 * 86_400_000) return { ok: true, reason: "read recently", filled: [] };
+  if (!opts.force && !worthReading(co)) return { ok: true, reason: blanksLeft(co).length ? "read recently" : "nothing left to fill", filled: [] };
 
   const snap = await readSite(domain);
   if (!snap) {
@@ -176,7 +202,7 @@ export async function enrichCompany(companyId: string, opts: { force?: boolean }
   }
   await prisma.company.update({ where: { id: co.id }, data });
 
-  const isSponsor = parseList(co.roles).includes("Sponsor") && !parseList(co.roles).some((r) => r === "Investor" || r === "Retail Investor" || r === "Lender");
+  const isSponsor = sponsorOnly(co.roles);
   const assets = isSponsor ? pick(x.assetClasses, ASSET_CLASSES) : [];
   const geo = isSponsor ? clean(x.geographies) : null;
   if ((assets.length && parseList(co.criteria?.assetClasses).length === 0) || (geo && !co.criteria?.geographyNotes)) {

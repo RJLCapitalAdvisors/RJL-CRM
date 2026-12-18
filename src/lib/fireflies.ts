@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { claude } from "@/lib/claude";
 import { isoDay } from "@/lib/format";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
@@ -118,15 +119,25 @@ export async function enrichFromCalls(dealId: string, transcripts?: Transcript[]
   const oneCall = (c: Transcript) => `=== ${c.title} (${isoDay(c.date)}; ${c.participants.join(", ")}) ===\n${c.overview}\n${c.bullets}\n${c.actionItems}`;
   const otherCalls = calls.filter((c) => !dealCalls.includes(c));
   const callText = [dealCalls.length ? `CALLS ABOUT THIS DEAL (facts, fields, details and the business plan come only from these):\n\n${dealCalls.map(oneCall).join("\n\n")}` : "CALLS ABOUT THIS DEAL: none. Return no facts, no fields, no details, and the business plan unchanged.", otherCalls.length ? `OTHER CALLS WITH THE SPONSOR, about other deals or the firm (use them for the sponsor bio only, never for this deal's facts or fields):\n\n${otherCalls.map(oneCall).join("\n\n")}` : ""].filter(Boolean).join("\n\n");
+  // The model thinks before it answers and the thinking counts against max_tokens. At 3,000 the answer was cut off on
+  // 285 of 302 reads (Nov 19 to Dec 18, 2026): nothing was saved, the deal was never marked read, and the same dozen
+  // deals were paid for again every morning. So the cap leaves room, and a read that still comes back unusable marks the
+  // deal read. Only a failed request (no credits, a timeout) leaves it for the next pass.
   const res = await client.messages.parse({
     model: "claude-opus-5",
-    max_tokens: 3000,
+    max_tokens: 16_000,
     system: "You maintain deal tickets for RJL Capital Advisors, a real estate capital advisor. You get a deal's current business plan and sponsor bio, the sponsor's known Q&A, and summaries of recorded calls with the sponsor. Improve the two narratives only with what the calls clearly establish about this deal or this sponsor; never invent, never add numbers that have their own field (price, returns, costs, size, unit count, dates). No dashes as punctuation anywhere. Flag nothing as TBD; leave it out instead.",
     messages: [{ role: "user", content: `DEAL: ${deal.propertyName ?? deal.name}\nSPONSOR: ${deal.sponsorName ?? ""}\n\nCURRENT BUSINESS PLAN:\n${deal.summary ?? "(none yet)"}\n\nCURRENT SPONSOR BIO:\n${deal.sponsorExperience ?? "(none yet)"}\n\nKNOWN Q&A:\n${known || "(none)"}\n\nOPEN TICKET FIELDS (fill only from what the calls say; blank ones only): ${Object.entries(blankFields).filter(([, b]) => b).map(([k]) => k).join(", ") || "(none)"}. Options: unitMix one of ${UNIT_MIXES.join(" | ")}; lenderType one of ${LENDER_TYPES.join(" | ")}; loanTerm one of ${LOAN_TERMS.join(" | ")}.\n\nOPEN CHECKLIST QUESTIONS (answer by key only when the calls clearly do):\n${open.map((it) => `${it.key}: ${it.question ?? it.label}`).join("\n") || "(none)"}\n\nCALLS:\n${callText.slice(0, 40_000)}` }],
     output_config: { format: zodOutputFormat(Enriched) },
+  }).catch((e: unknown) => {
+    if (e instanceof Anthropic.APIError) throw e;
+    return null; // the answer came back but could not be read (cut off, or not the shape asked for)
   });
-  const out = res.parsed_output;
-  if (!out) return { calls: calls.length, changed: false, facts: 0 };
+  const out = res?.parsed_output;
+  if (!out) {
+    await prisma.deal.update({ where: { id: dealId }, data: { callsEnrichedAt: new Date() } }).catch(() => null);
+    return { calls: calls.length, changed: false, facts: 0 };
+  }
   if (!dealCalls.length) {
     // nothing said about this property: the sponsor bio is all the other calls may change
     const b = out.changed ? houseText(out.sponsorExperience) : null;

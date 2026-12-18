@@ -24,13 +24,17 @@ export async function logActivity(data: Prisma.ActivityUncheckedCreateInput) {
   return activity;
 }
 
-/** Jonathan's rule: every time a sponsor is emailed, re-read their website and add asset classes still missing. */
+/**
+ * Jonathan's rule: when a sponsor is emailed, their website is read for the asset classes still missing. Not on every
+ * email (Dec 18, 2026: three blasts re-read 2,200 sponsors three times over, $80): enrichCompany reads at most once in
+ * 30 days, and only while the record still has a blank the website could fill.
+ */
 function refreshSponsorLater(companyId: string) {
   const run = async () => {
     const co = await prisma.company.findUnique({ where: { id: companyId }, select: { roles: true } });
     if (!co || !parseList(co.roles).includes("Sponsor")) return;
     const { enrichCompany } = await import("@/lib/enrich");
-    await enrichCompany(companyId, { force: true }).catch(() => {});
+    await enrichCompany(companyId).catch(() => {});
   };
   try {
     after(run);
