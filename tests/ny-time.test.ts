@@ -57,3 +57,23 @@ test("every date or time format in src names a time zone", () => {
   }
   assert.deepEqual(loose, [], "these formats have no timeZone (use fmtDate, fmtDateTime or timeZone: NY from src/lib/format.ts)");
 });
+
+test("the quoted Sent line of a reply reads the way Outlook writes it, in New York time", async () => {
+  const { nyQuotedSent, outlookSent } = await import("../src/lib/format");
+  assert.equal(outlookSent(new Date("2026-12-17T21:08:00Z")), "Thursday, December 17, 2026 4:08 PM");
+  assert.equal(outlookSent(new Date("2026-07-01T13:05:00Z")), "Wednesday, July 1, 2026 9:05 AM"); // daylight time
+  // what Microsoft writes into a reply it drafts: day before month, 24 hour clock with seconds, UTC
+  const drafted = `<div id="divRplyFwdMsg" dir="ltr"><font face="Calibri, sans-serif"><b>From:</b> Jonathan Livi<br><b>Sent:</b> Monday, 14 December 2026 21:49:48<br><b>To:</b> Dana Example &lt;dana@example.com&gt;<br><b>Subject:</b> Hello</font></div>`;
+  assert.match(nyQuotedSent(drafted), /<b>Sent:<\/b> Monday, December 14, 2026 4:49 PM<br><b>To:<\/b>/);
+  // an evening email keeps its New York day: 02:30 UTC on the 18th is 9:30 PM on the 17th
+  assert.match(nyQuotedSent("<b>Sent:</b> Friday, 18 December 2026 02:30:00<br>"), /<b>Sent:<\/b> Thursday, December 17, 2026 9:30 PM<br>/);
+  // only the first line is Microsoft's; the ones under it were written by whoever sent those emails and stay as they are
+  const thread = "<b>Sent:</b> Monday, 14 December 2026 21:49:48<br>text<b>Sent:</b> Friday, 11 December 2026 15:00:00<br>";
+  assert.equal(nyQuotedSent(thread), "<b>Sent:</b> Monday, December 14, 2026 4:49 PM<br>text<b>Sent:</b> Friday, 11 December 2026 15:00:00<br>");
+  // already right, or not a date it can read: untouched
+  const fine = "<b>Sent:</b> Thursday, December 17, 2026 4:08 PM<br>";
+  assert.equal(nyQuotedSent(fine), fine);
+  assert.equal(nyQuotedSent("<p>no header here</p>"), "<p>no header here</p>");
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync("src/lib/graph.ts", "utf8"), /draft\.body\.content = nyQuotedSent\(draft\.body\.content\)/); // every reply-all draft
+});

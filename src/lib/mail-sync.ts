@@ -300,7 +300,10 @@ export function kickMailSync(minMinutes = 3) {
   if (!graphConfigured() || Date.now() - lastKick < minMinutes * 60_000) return;
   lastKick = Date.now();
   const run = async () => {
-    await syncAllMailboxes().catch(() => ({}));
+    const read = await syncAllMailboxes().catch(() => ({}) as Awaited<ReturnType<typeof syncAllMailboxes>>);
+    // replies to reach outs were read into their rows once a day (the 6 AM run) and when that reach out's own page was opened, so an
+    // answer sat unread on the row for up to a day (Dec 21, 2026). Now whenever a mailbox read logs new mail, recent reach outs only
+    if (Object.values(read).some((r) => typeof r !== "string" && r.logged > 0)) await (await import("@/lib/outreach")).syncOutreachReplies(undefined, { days: 45 }).catch(() => null);
     const { processDealsInbox } = await import("@/lib/deals-inbox");
     await processDealsInbox().catch(() => ({}));
     const { refreshMomentum } = await import("@/lib/momentum");

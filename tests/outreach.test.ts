@@ -42,6 +42,7 @@ test("a row's note is the first line they wrote, past the greeting and the pleas
   assert.equal(firstLineWritten("Hi Jonathan,\n\n \n\nVery nice to meet you, thanks for reaching out.\n\n \n\nI think we are covered from an ARC / Monument standpoint.  But with that said, I have a friend.\n\nThanks,\nDave"), "I think we are covered from an ARC / Monument standpoint. But with that said, I have a friend");
   assert.equal(firstLineWritten("Not for us-please unsubscribe to all\n\nRussell Deakin"), "Not for us-please unsubscribe to all");
   assert.equal(firstLineWritten("Hi there"), "Hi there");
+  assert.equal(firstLineWritten("Thanks for reaching out, but we don\u2019t currently have a need.\n\nSam Example\nChief Investment Officer"), "Thanks for reaching out, but we don\u2019t currently have a need");
   assert.equal(firstLineWritten("Hello,\n" + "word ".repeat(60)).length <= 160, true);
 });
 
@@ -71,4 +72,47 @@ test("a reach out's follow-up has its own template kind, apart from the reach-ou
   assert.equal(outreachFollowupKind("sponsor"), "OUTREACH_SPONSOR_FOLLOWUP");
   // the Send page lists templates by the reach-out kind exactly, so a follow-up template never shows up as a first email
   for (const k of OUTREACH_FOLLOWUP_KINDS) assert.ok(k !== outreachTemplateKind("investor") && k !== outreachTemplateKind("sponsor"));
+});
+
+test("a reply is recognised through the tag the other firm's mail system puts on the subject", async () => {
+  const { subjectAnswers, sameSubject, readReply } = await import("../src/lib/outreach");
+  const ours = "Fully Accruing Pref Equity for Industrial and Retail Development";
+  // the case that got through on Dec 21, 2026, and its cousins
+  for (const theirs of [
+    `RE: [EXTERNAL] ${ours}`,
+    `Re: [External] ${ours}`,
+    `RE: [EXTERNAL]:${ours}`,
+    `RE: EXTERNAL: ${ours}`,
+    `RE: *EXTERNAL* ${ours}`,
+    `RE: (External) RE: ${ours}`,
+    `RE: [EXTERNAL] RE: ${ours}`,
+    `RE: ${ours} [EXTERNAL]`,
+    `AW: [EXT] ${ours}`,
+  ]) assert.equal(subjectAnswers(ours, theirs), "reply", theirs);
+  assert.equal(sameSubject(ours, `RE: [EXTERNAL] ${ours}`), true);
+  // a mailbox answering by itself under its own label is not the firm's answer, and neither is a receipt or a delivery notice
+  assert.equal(subjectAnswers(ours, `No Longer with the Firm Re: ${ours}`), "labelled");
+  assert.equal(subjectAnswers(ours, `Accepted: Re: ${ours}`), "labelled");
+  assert.equal(readReply(`Read: ${ours}`, ""), "auto");
+  assert.equal(readReply(`Undeliverable: ${ours}`, "Your message could not be delivered."), "auto");
+  // another email from the same firm is not a reply to this one, and a short subject is never matched by being contained
+  assert.equal(subjectAnswers(ours, "RE: [EXTERNAL] Net Lease Forward Purchase Program"), null);
+  assert.equal(subjectAnswers("Intro", "RE: Intro call next week"), null);
+  // what the sponsor wrote, with Outlook's curly apostrophe
+  assert.equal(readReply(`RE: [EXTERNAL] ${ours}`, "Thanks for reaching out, but we don\u2019t currently have a need.\n\nSam Example\nChief Investment Officer"), "pass");
+  assert.equal(readReply(`RE: ${ours}`, "This doesn\u2019t fit what we do."), "pass");
+});
+
+test("a follow-up is stopped by the row's status when it was queued, and replies are read in batches", async () => {
+  const { readFileSync } = await import("node:fs");
+  const queue = readFileSync("src/lib/launch-queue.ts", "utf8");
+  assert.match(queue, /rowStatus: opts\.followup \? row\.status : null/); // kept when the follow-up is queued
+  assert.match(queue, /const wasQuiet = next\.rowStatus != null && AWAITING_RESPONSE\.includes\(next\.rowStatus\)/);
+  assert.match(queue, /!AWAITING_RESPONSE\.includes\(row\.status\) && \(wasQuiet \|\| row\.updatedAt > next\.createdAt\)/); // quiet then, not now: no follow-up
+  assert.match(queue, /syncOutreachReplies\(next\.dealId, \{ rowIds: \[next\.rowId\] \}\)/); // one row, not the whole reach out, per email
+  const outreach = readFileSync("src/lib/outreach.ts", "utf8");
+  assert.match(outreach, /companyId: \{ in: companyIds\.slice\(i, i \+ 500\) \}/); // one read for the reach out's firms, not one a firm
+  assert.match(outreach, /subjectAnswers\(s\.subject, a\.subject \?\? ""\) === "reply"/);
+  assert.match(readFileSync("src/lib/mail-sync.ts", "utf8"), /r\.logged > 0\)\) await \(await import\("@\/lib\/outreach"\)\)\.syncOutreachReplies\(undefined, \{ days: 45 \}\)/); // new mail moves rows the same hour
+  assert.match(readFileSync("prisma/schema.prisma", "utf8"), /rowStatus\s+Int\?/);
 });

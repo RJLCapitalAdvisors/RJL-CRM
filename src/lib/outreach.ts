@@ -402,15 +402,42 @@ export function contactsNamed<T extends { id: string; firstName: string | null; 
   return [...hits.values()];
 }
 
-const PASS_WORDS = /\bnot for us\b|\bnot (?:a )?(?:good |great |right )?fit\b|\bno(?:t a)? interest|\bwe(?:'ll| will) pass\b|\bpass on this\b|\bno thanks?\b|\bnot (?:something|what) we\b|\bdoesn'?t fit\b|\bdon'?t (?:do|invest in)\b|\bnot (?:currently )?(?:looking|investing|pursuing|taking on|raising|deploying)\b|\bdecline\b/i;
-const AUTO_SUBJECT = /^(?:\s*(?:re|fw|fwd|aw|wg)\s*:\s*)*(?:automatic reply|auto-?reply|autoreply|out of (?:the )?office)/i;
+const PASS_WORDS = /\bnot for us\b|\bnot (?:a )?(?:good |great |right )?fit\b|\bno(?:t a)? interest|\bwe(?:'ll| will) pass\b|\bpass on this\b|\bno thanks?\b|\bnot (?:something|what) we\b|\bdoesn'?t fit\b|\bdon'?t (?:do|invest in)\b|\bnot (?:currently )?(?:looking|investing|pursuing|taking on|raising|deploying)\b|\bdecline\b|\bdon'?t (?:currently |presently )?have (?:a|any) need\b|\bno (?:current|immediate|present) need\b/i;
+const AUTO_SUBJECT = /^(?:\s*(?:re|fw|fwd|aw|wg)\s*:\s*)*(?:automatic reply|auto-?reply|autoreply|out of (?:the )?office|(?:read|not read|delivered|undeliverable|relayed|recall)\s*:)/i; // a read receipt or a delivery notice is not an answer either
 const AUTO_BODY = /^\s*(?:thank you for your (?:e-?mail|message)[.!]?\s*)?(?:i am|i'm|i will be|i'll be) (?:currently )?(?:out of|away from) (?:the )?office/i;
-const normSubject = (s: string) => s.replace(/^(?:\s*(?:re|fw|fwd|aw|wg)\s*:\s*)+/i, "").replace(/\s+/g, " ").trim().toLowerCase();
-/** The same subject once the reply and forward prefixes are off: how a reply is matched to the email it answers. */
-export const sameSubject = (a: string, b: string) => normSubject(a).length > 0 && normSubject(a) === normSubject(b);
+// what sits in front of a subject on its way back: the reply and forward prefixes, and the tag the other firm's mail system puts on
+// an outside email ("[EXTERNAL]", "EXT:", "*External*"), in any order and any number of times
+const SUBJECT_PREFIX = /^\s*(?:re|fw|fwd|aw|wg|sv|antw)\s*(?:\[\d+\])?\s*:\s*/i;
+const SUBJECT_TAG = /^\s*(?:\[[^\]]{1,40}\]|\((?:external|ext)\b[^)]{0,30}\)|\*+\s*(?:external|ext)\b[^*]{0,30}\*+|(?:external(?: e-?mail| sender| message)?|ext|caution|warning)\s*[:\-]+)\s*/i;
+function normSubject(s: string): string {
+  let t = s;
+  for (let i = 0; i < 12; i++) {
+    const cut = t.replace(SUBJECT_PREFIX, "").replace(SUBJECT_TAG, "").replace(/^[\s:|-]+/, ""); // "[EXTERNAL]:Subject" leaves a colon behind
+    if (cut === t) break;
+    t = cut;
+  }
+  return t.replace(/\s+/g, " ").trim().toLowerCase();
+}
+/**
+ * Whether a subject answers the email that went out. "reply": the same subject once the prefixes and outside-email tags are off, or
+ * our whole subject still sitting inside theirs (a tag in the middle or at the end). "labelled": words of their own in front of
+ * "Re: <our subject>" ("No longer with the firm Re: ..."), which is a mailbox answering by itself, not the firm. Dec 21, 2026: a
+ * sponsor's "RE: [EXTERNAL] <our subject>" was not read as a reply, the row stayed quiet, and the firm got a follow-up five days
+ * after it had answered.
+ */
+export function subjectAnswers(sent: string, reply: string): "reply" | "labelled" | null {
+  const a = normSubject(sent), b = normSubject(reply);
+  if (!a || !b) return null;
+  if (a === b) return "reply";
+  if (a.length < 20) return null;
+  const at = b.indexOf(a);
+  if (at < 0) return null;
+  return /(?:re|fw|fwd)\s*:\s*$/.test(b.slice(0, at)) ? "labelled" : "reply";
+}
+export const sameSubject = (sent: string, reply: string) => subjectAnswers(sent, reply) !== null;
 /** What a reply says: an auto-reply (ignored), an unsubscribe, a pass, or an answer worth a conversation. */
 export function readReply(subject: string | null | undefined, body: string | null | undefined): "auto" | "unsubscribe" | "pass" | "answer" {
-  const text = (body ?? "").replace(/\s+/g, " ").trim();
+  const text = (body ?? "").replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim(); // Outlook writes don\u2019t with a curly apostrophe
   if (AUTO_SUBJECT.test(subject ?? "") || AUTO_BODY.test(text)) return "auto";
   if (asksToUnsubscribe(text)) return "unsubscribe";
   // what they wrote, not what they quoted or signed: the first few hundred characters are theirs
@@ -422,25 +449,34 @@ const PLEASANTRY = /^(?:(?:many )?thanks?(?: you)?(?: so much| very much| a lot)
 /** The first line they actually wrote, for a row's note: past the greeting and the pleasantries, before the signature. Up to 160 characters, cut at a word. */
 export function firstLineWritten(body: string | null | undefined): string {
   const lines = (body ?? "").split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length > 1);
-  const line = lines.find((l) => !GREETING.test(l) && !(l.length < 80 && PLEASANTRY.test(l))) ?? lines[0] ?? "";
+  // a polite opening that goes on to say something is the answer itself ("Thanks for reaching out, but we do not have a need": the note
+  // on that row became the man's name from his signature, Dec 21, 2026)
+  const line = lines.find((l) => !GREETING.test(l) && !(l.length < 80 && PLEASANTRY.test(l) && !/\b(?:but|however|unfortunately|although|though)\b/i.test(l))) ?? lines[0] ?? "";
   const cut = stripDashes(line).replace(/[.\s]+$/, "");
   return cut.length <= 160 ? cut : cut.slice(0, 160).replace(/\s+\S*$/, "");
 }
 const DAY_MS = 86_400_000;
 
-/** Read the replies to every recent reach out (or one), move the rows, mark unsubscribes. Cheap: quiet rows only, one query per firm. */
-export async function syncOutreachReplies(dealId?: string): Promise<{ moved: number; unsubscribed: number }> {
-  const deals = await prisma.deal.findMany({ where: { stage: OUTREACH_STAGE, ...(dealId ? { id: dealId } : { updatedAt: { gte: new Date(Date.now() - 120 * DAY_MS) } }) }, select: { id: true } });
+/**
+ * Read the replies to every recent reach out (or one, or a few of its rows), move the rows, mark unsubscribes. Quiet rows only, and
+ * three queries a reach out however many rows it has (it was one query a firm, on every follow-up the pump sent).
+ */
+export async function syncOutreachReplies(dealId?: string, opts: { rowIds?: string[]; days?: number } = {}): Promise<{ moved: number; unsubscribed: number }> {
+  const deals = await prisma.deal.findMany({ where: { stage: OUTREACH_STAGE, ...(dealId ? { id: dealId } : { updatedAt: { gte: new Date(Date.now() - (opts.days ?? 120) * DAY_MS) } }) }, select: { id: true } });
   let moved = 0, unsubscribed = 0;
   for (const d of deals) {
-    const rows = await prisma.dealInvestor.findMany({ where: { dealId: d.id, status: { in: AWAITING_RESPONSE } }, select: { id: true, contactId: true, status: true, note: true, contact: { select: { companyId: true } } } });
+    const rows = await prisma.dealInvestor.findMany({ where: { dealId: d.id, status: { in: AWAITING_RESPONSE }, ...(opts.rowIds ? { id: { in: opts.rowIds } } : {}) }, select: { id: true, contactId: true, status: true, note: true, contact: { select: { companyId: true } } } });
     if (!rows.length) continue;
     const sends = await prisma.dealLaunch.findMany({ where: { dealId: d.id, kind: "SEND", status: { in: ["SENT", "BOUNCED"] }, rowId: { in: rows.map((r) => r.id) }, sentAt: { not: null } }, select: { rowId: true, subject: true, sentAt: true }, orderBy: { sentAt: "asc" } });
+    if (!sends.length) continue;
+    const companyIds = [...new Set(rows.map((r) => r.contact.companyId).filter((x): x is string => Boolean(x)))];
+    const inbound: { id: string; subject: string | null; body: string | null; contactId: string | null; companyId: string | null; occurredAt: Date; dealId: string | null }[] = [];
+    for (let i = 0; i < companyIds.length; i += 500) inbound.push(...(await prisma.activity.findMany({ where: { type: "EMAIL", direction: "INBOUND", companyId: { in: companyIds.slice(i, i + 500) }, occurredAt: { gte: sends[0].sentAt! } }, orderBy: { occurredAt: "asc" }, select: { id: true, subject: true, body: true, contactId: true, companyId: true, occurredAt: true, dealId: true } })));
+    if (!inbound.length) continue;
     for (const r of rows) {
       const mine = sends.filter((s) => s.rowId === r.id);
       if (!mine.length || !r.contact.companyId) continue;
-      const replies = await prisma.activity.findMany({ where: { type: "EMAIL", direction: "INBOUND", companyId: r.contact.companyId, occurredAt: { gte: mine[0].sentAt! } }, orderBy: { occurredAt: "asc" }, select: { id: true, subject: true, body: true, contactId: true, occurredAt: true, dealId: true } });
-      const reply = replies.find((a) => mine.some((s) => sameSubject(s.subject, a.subject ?? "")) && readReply(a.subject, a.body) !== "auto");
+      const reply = inbound.find((a) => a.companyId === r.contact.companyId && a.occurredAt >= mine[0].sentAt! && mine.some((s) => subjectAnswers(s.subject, a.subject ?? "") === "reply") && readReply(a.subject, a.body) !== "auto");
       if (!reply) continue;
       const kind = readReply(reply.subject, reply.body);
       const status = kind === "unsubscribe" || kind === "pass" ? 8 : 4;

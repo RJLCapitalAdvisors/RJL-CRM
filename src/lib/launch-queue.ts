@@ -256,7 +256,7 @@ export async function queueDealEmails(dealId: string, items: LaunchItem[], mailb
   // row failed as "already had follow-up 1"); a later round replies on the latest follow-up the firm got, so the thread sits quoted underneath
   const last = opts.followup ? await lastFollowups(dealId) : new Map<string, { round: number; messageId: string | null; sentAt: Date }>();
   for (const item of items) {
-    const row = await prisma.dealInvestor.findUnique({ where: { id: item.rowId }, select: { id: true, contactId: true } });
+    const row = await prisma.dealInvestor.findUnique({ where: { id: item.rowId }, select: { id: true, contactId: true, status: true } });
     if (!row) continue;
     const picked = await prisma.contact.findMany({ where: { id: { in: item.toContactIds.length ? item.toContactIds : [row.contactId] }, email: { not: null } }, select: { id: true, unsubscribed: true } });
     const people = picked.filter((p) => !p.unsubscribed); // someone who asked off our emails is never written to again (Oct 29, 2026)
@@ -272,7 +272,7 @@ export async function queueDealEmails(dealId: string, items: LaunchItem[], mailb
     const error = !people.length ? (picked.length ? "unsubscribed: they asked off our emails; nobody else picked" : "nobody with an email picked") : opts.followup && recent ? `followed up ${recent.sentAt.toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" })}; a firm gets at most one follow-up every two days` : opts.followup && !replyTo ? "no sent deal email on record to reply to" : null;
     await prisma.dealLaunch.create({
       // the sender's own signature and CC list, whoever rendered the email (Oct 27, 2026: Aviel sent Jonathan's signature and copied himself)
-      data: { dealId, rowId: row.id, mailbox, kind, round, replyToMessageId: replyTo?.messageId ?? null, toContactIds: toJson(people.map((p) => p.id)), cc: toJson(ccFor(mailbox, item.cc ?? [])), subject: item.subject, html: await withSenderSignature(item.html, mailbox), fileKeys: fileKeys ? toJson(fileKeys) : null, bytes, status: error ? "FAILED" : "QUEUED", error, scheduledFor: error ? null : opts.sendAt ?? null },
+      data: { dealId, rowId: row.id, mailbox, kind, round, replyToMessageId: replyTo?.messageId ?? null, toContactIds: toJson(people.map((p) => p.id)), cc: toJson(ccFor(mailbox, item.cc ?? [])), subject: item.subject, html: await withSenderSignature(item.html, mailbox), fileKeys: fileKeys ? toJson(fileKeys) : null, bytes, status: error ? "FAILED" : "QUEUED", error, scheduledFor: error ? null : opts.sendAt ?? null, rowStatus: opts.followup ? row.status : null },
     });
   }
 }
@@ -386,12 +386,16 @@ export async function pumpLaunches(mailbox: string, budgetMs = 8_000): Promise<{
         // rows, and a row that is no longer quiet gets no follow-up
         const u = await prisma.user.findFirst({ where: { email: { equals: mailbox, mode: "insensitive" } }, select: { mailSyncedAt: true } });
         if (!u?.mailSyncedAt || Date.now() - u.mailSyncedAt.getTime() > 10 * 60_000) await (await import("@/lib/mail-sync")).syncMailbox(mailbox).catch(() => null);
-        await (await import("@/lib/outreach")).syncOutreachReplies(next.dealId).catch(() => null);
+        await (await import("@/lib/outreach")).syncOutreachReplies(next.dealId, { rowIds: [next.rowId] }).catch(() => null); // this firm's row only: the whole reach out was read again for every email
       }
       const row = await prisma.dealInvestor.findUniqueOrThrow({ where: { id: next.rowId }, include: { contact: { select: { companyId: true } } } });
       // only a change AFTER the launch stops it (Nov 12, 2026: Jonathan's pref follow-up on Waters at Millerville went to firms that had
       // passed or answered weeks before, on purpose, and every one was cancelled): a firm already past quiet when it was picked was picked on purpose
-      if (followup && !AWAITING_RESPONSE.includes(row.status) && row.updatedAt > next.createdAt) {
+      // quiet when it was picked and not quiet now = they answered, and it does not matter when: a reply read into the row is dated the
+      // day they wrote, which can be before the follow-up was queued (the answer came in minutes before the click, or over a weekend
+      // for one set for Monday), and going by the row's date alone let that follow-up out (Dec 21, 2026)
+      const wasQuiet = next.rowStatus != null && AWAITING_RESPONSE.includes(next.rowStatus);
+      if (followup && !AWAITING_RESPONSE.includes(row.status) && (wasQuiet || row.updatedAt > next.createdAt)) {
         await prisma.dealLaunch.update({ where: { id: next.id }, data: { status: "CANCELLED", claimedAt: null, error: row.status >= 7 ? "passed or unsubscribed since this was queued: no follow-up" : "answered since this was queued: no follow-up" } });
         continue;
       }

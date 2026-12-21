@@ -30,6 +30,29 @@ export function fmtDateTime(d: Date | string | null | undefined) {
   return dt.toLocaleString("en-US", { timeZone: NY, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+/** "Thursday, December 17, 2026 4:08 PM" in New York time: the "Sent:" line as Outlook writes it above a quoted email. */
+export function outlookSent(d: Date | string): string {
+  const dt = asDate(d);
+  const day = dt.toLocaleDateString("en-US", { timeZone: NY, weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const time = dt.toLocaleTimeString("en-US", { timeZone: NY, hour: "numeric", minute: "2-digit" }).replace(/[\u202f\u00a0]/g, " ");
+  return `${day} ${time}`;
+}
+
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/**
+ * The quoted header of a reply Microsoft drafts for us reads "Sent: Thursday, 17 December 2026 22:19:23": day before month, a 24 hour
+ * clock with seconds, and on the UTC clock, so a 5:19 PM email looked sent at 22:19 (Jonathan, Dec 21, 2026). This rewrites that
+ * line, the first one only (the ones further down were written by whoever sent those emails), the way Outlook writes it when he
+ * replies by hand: "Sent: Thursday, December 17, 2026 5:19 PM", New York time. Anything it cannot read is left as it is.
+ */
+export function nyQuotedSent(html: string): string {
+  return html.replace(/(<b>\s*Sent:\s*<\/b>\s*)(?:[A-Za-z]+,\s*)?(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?=\s*<)/i, (all: string, lead: string, d: string, mon: string, y: string, h: string, m: string, sec?: string) => {
+    const month = MONTH_NAMES.indexOf(mon.toLowerCase());
+    if (month < 0 || +h > 23 || +m > 59) return all;
+    return lead + outlookSent(new Date(Date.UTC(+y, month, +d, +h, +m, +(sec ?? 0))));
+  });
+}
+
 /** The New York wall clock at a moment, as numbers (month 1 to 12, hour 0 to 23). */
 export function nyParts(d: Date, zone: string = NY) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));

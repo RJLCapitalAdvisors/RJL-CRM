@@ -9,6 +9,8 @@
  * that names an @rjlisrael.com mailbox goes to the Israel tenant when its credentials exist; everything else, and
  * the Israel mailbox before then, goes to the main tenant.
  */
+import { nyQuotedSent } from "@/lib/format";
+
 export type Realm = "CA" | "IL";
 const cache: Record<Realm, { token: string; exp: number } | null> = { CA: null, IL: null };
 const creds = (realm: Realm) => (realm === "IL" && process.env.ISRAEL_AZURE_TENANT_ID ? { tenant: process.env.ISRAEL_AZURE_TENANT_ID, id: process.env.ISRAEL_AZURE_CLIENT_ID!, secret: process.env.ISRAEL_AZURE_CLIENT_SECRET! } : { tenant: process.env.AZURE_TENANT_ID!, id: process.env.AZURE_CLIENT_ID!, secret: process.env.AZURE_CLIENT_SECRET! });
@@ -110,7 +112,11 @@ export async function copyAttachment(mailbox: string, fromMessageId: string, att
 
 /** Create a reply-all draft to a message; returns the draft (with body and webLink). */
 export async function createReplyAllDraft(mailbox: string, messageId: string): Promise<GraphMessage> {
-  return graph<GraphMessage>(`/users/${q(mailbox)}/messages/${q(messageId)}/createReplyAll`, { method: "POST", body: JSON.stringify({}) });
+  const draft = await graph<GraphMessage>(`/users/${q(mailbox)}/messages/${q(messageId)}/createReplyAll`, { method: "POST", body: JSON.stringify({}) });
+  // Microsoft dates the quoted header on the UTC clock, day before month; every caller writes the body back with its own text on top,
+  // so the line is put right here and goes out right in all of them (follow-ups, sponsor report, respond now)
+  if (draft.body?.content) draft.body.content = nyQuotedSent(draft.body.content);
+  return draft;
 }
 
 /** Hidden characters (zero-width spaces left by an old template) are a spam-filter tell; subjects go out clean. */
