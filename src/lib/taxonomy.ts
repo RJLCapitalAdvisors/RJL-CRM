@@ -378,7 +378,14 @@ export const STAGE_ORDER = ["Deal Mentioned", "Deal Received", "Deal Underwritte
  * "property" is just the second firm. These are intros to reconsider, never tickets for Data updates, emails or
  * LP requests. Anything Jonathan sent to deals@ has files or facts and passes.
  */
+/**
+ * A ticket whose name says it is an intro: "INTRO | Group 1 | Group 2" (the convention) or "Intro - Group 1 | Group 2".
+ * The word in front decides, whatever the record has picked up since (Jonathan, Dec 22, 2026: he keeps INTRO in
+ * front to look his intros up; facts read from emails had made the naming check suggest taking it off).
+ */
+export const isNamedIntro = (name: string) => /^\s*intro\b\s*[|:–—-]\s*[^|]+\|[^|]+$/i.test(name);
 export const isBlindIntro = (d: { name: string; propertyName?: string | null; propertyAddress?: string | null; hubspotId?: string | null; fileCount?: number; factCount?: number }) => {
+  if (isNamedIntro(d.name)) return true;
   if (!d.hubspotId || d.fileCount || d.factCount || d.propertyAddress) return false;
   const m = d.name.match(/^(?:intro\s*\|\s*)?([^|]+)\|([^|]+)$/i);
   if (!m) return false;
