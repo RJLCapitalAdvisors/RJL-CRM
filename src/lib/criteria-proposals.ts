@@ -94,8 +94,10 @@ export async function proposeCriteriaChanges(opts: { companyId: string; contactI
   }
   if (!changes.length) return null;
 
-  // one open proposal per company; fold new changes into it rather than piling up cards
-  const pending = await prisma.criteriaProposal.findFirst({ where: { companyId: co.id, status: "PENDING" } });
+  // one open proposal per company; fold new changes into it rather than piling up cards. Never into a "remove this contact"
+  // card: that one belongs to the person who left, and folding a colleague's email into it moved the removal onto the
+  // colleague who wrote in (Dec 28, 2026)
+  const pending = await prisma.criteriaProposal.findFirst({ where: { companyId: co.id, status: "PENDING", NOT: { changes: { contains: "removeContact" } } } });
   if (pending) {
     const existing = JSON.parse(pending.changes) as Change[];
     const merged = [...existing.filter((e) => !changes.some((c) => c.field === e.field)), ...changes];
