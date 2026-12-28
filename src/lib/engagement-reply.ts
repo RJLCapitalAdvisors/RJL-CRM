@@ -23,6 +23,29 @@ export function lineMatchesGroup(line: string, g: Group): boolean {
   return Boolean(label && label.length >= 4 && (l === label || l === (g.domain ?? "").toLowerCase()));
 }
 
+/** Words too common in firm names to tell one firm from another. */
+const COMMON_NAME_WORDS = new Set(["the", "real", "estate", "capital", "partners", "partner", "group", "investment", "investments", "investors", "management", "equity", "equities", "advisors", "advisers", "realty", "properties", "property", "holdings", "fund", "funds", "global", "american", "national", "first", "new", "asset", "assets", "ventures", "trust", "financial", "company", "associates", "development", "residential", "commercial"]);
+
+/**
+ * Does a name the sponsor asked to take off mean this group? The name as the list would match it (the same, one starting with
+ * the other, the first word alone, the domain); or the sponsor's shorter way of writing it, whole words in a row inside the
+ * group's name; or the same telling first word with the rest abbreviated or drawn from the group's name ("Harbor RE" for
+ * Harbor Real Estate Partners). Never a shared common word: one group asked out took two more with it, because its name
+ * contained their first words, "real" and "partners" (Jonathan, Dec 28, 2026: "groups from the engagement all stay on the
+ * list and aren't dropped for no reason").
+ */
+export function removalNamesGroup(asked: string, g: Group): boolean {
+  const r = normName(asked), n = normName(g.name);
+  if (!r || !n) return false;
+  if (lineMatchesGroup(asked, g)) return true;
+  const rw = r.split(" "), nw = n.split(" ");
+  const telling = (w: string) => w.length > 2 && !COMMON_NAME_WORDS.has(w);
+  if (rw.some(telling) && ` ${n} `.includes(` ${r} `)) return true;
+  if (rw[0] !== nw[0] || rw[0].length < 4 || !telling(rw[0])) return false;
+  const initials = nw.slice(1).map((w) => w[0]).join("");
+  return rw.slice(1).every((w) => nw.includes(w) || (w.length <= 3 && initials.startsWith(w)));
+}
+
 const STRUCK_OPEN = "[struck]", STRUCK_CLOSE = "[/struck]";
 
 /** The reply as lines of text; crossed-out passages (s, strike, del, line-through styles) carry a [struck] marker. */

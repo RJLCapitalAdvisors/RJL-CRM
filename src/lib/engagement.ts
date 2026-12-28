@@ -60,7 +60,7 @@ async function sponsorRecipient(dealId: string, sponsorCompanyId: string | null)
   return first ? prisma.contact.findUnique({ where: { id: first.id } }) : null;
 }
 
-export async function createEngagementDraft(dealId: string, companyIds: string[], mailbox: string): Promise<FollowUpResult & { added?: number }> {
+export async function createEngagementDraft(dealId: string, companyIds: string[], mailbox: string): Promise<FollowUpResult & { added?: number; nobody?: string[] }> {
   if (!graphConfigured()) return { ok: false, reason: "Microsoft 365 is not connected" };
   const deal = await prisma.deal.findUnique({ where: { id: dealId }, include: { sponsorCompany: true } });
   if (!deal) return { ok: false, reason: "deal not found" };
@@ -74,10 +74,13 @@ export async function createEngagementDraft(dealId: string, companyIds: string[]
   const fresh = await getMessage(mailbox, draft.id, "id,webLink,internetMessageId");
 
   // the ticked groups start the progress report as "Deal Not Sent"
+  // a firm with nobody on file cannot have a row: it is named on the letter and said out loud, on the ticket and on the Agreed
+  // groups page, never dropped quietly (Dec 28, 2026: two letter groups were empty duplicate records and never made the list)
   let added = 0;
+  const nobody: string[] = [];
   for (const g of groups) {
     const contact = await bestContactForCompany(g.id);
-    if (!contact) continue;
+    if (!contact) { nobody.push(g.name); continue; }
     const exists = await prisma.dealInvestor.findFirst({ where: { dealId, contactId: contact.id } });
     if (!exists) {
       if (!(await isSponsorSide(dealId, contact.id))) await prisma.dealInvestor.create({ data: { dealId, contactId: contact.id, status: 1 } });
@@ -97,13 +100,18 @@ export async function createEngagementDraft(dealId: string, companyIds: string[]
   const again = Boolean(details.engagementDraftId || details.engagementSentAt);
   const onLetter = new Set(groups.map((g) => g.id));
   const engagementStruck = ((details.engagementStruck as { companyId: string | null }[] | undefined) ?? []).filter((s) => !s.companyId || !onLetter.has(s.companyId));
-  await prisma.deal.update({ where: { id: dealId }, data: { details: JSON.stringify({ ...details, engagementGroups: groups.map((g) => g.name), engagementDraftedAt: new Date().toISOString(), engagementDraftId: draft.id, engagementMailbox: mailbox, engagementStruck, engagementSentAt: undefined, engagementConfirmedAt: undefined, engagementConfirmedBy: undefined }) } });
+  await prisma.deal.update({ where: { id: dealId }, data: { details: JSON.stringify({ ...details, engagementGroups: groups.map((g) => g.name), engagementGroupIds: groups.map((g) => g.id), engagementDraftedAt: new Date().toISOString(), engagementDraftId: draft.id, engagementMailbox: mailbox, engagementStruck, engagementSentAt: undefined, engagementConfirmedAt: undefined, engagementConfirmedBy: undefined }) } });
   if (again) {
     const { logActivity } = await import("@/lib/activity");
     await logActivity({ type: "NOTE", body: `Engagement letter drafted again with ${groups.length} groups: ${groups.map((g) => g.name).sort().join(", ")}`, dealId, companyId: deal.sponsorCompanyId });
   }
 
-  return { ok: true, webLink: fresh.webLink ?? "", outlookLink: await outlookDesktopLink(mailbox, draft.id), messageId: fresh.internetMessageId ?? null, mode: "new", attachments: 0, added };
+  if (nobody.length) {
+    const { logActivity } = await import("@/lib/activity");
+    await logActivity({ type: "NOTE", body: `On the engagement letter with nobody on file at the firm, so not on the Agreed groups list yet: ${nobody.sort().join(", ")}. Add a person to the firm, then add the group on the Agreed groups page.`, dealId, companyId: deal.sponsorCompanyId }).catch(() => null);
+  }
+
+  return { ok: true, webLink: fresh.webLink ?? "", outlookLink: await outlookDesktopLink(mailbox, draft.id), messageId: fresh.internetMessageId ?? null, mode: "new", attachments: 0, added, nobody };
 }
 
 const STAGE_ORDER = ["Deal Mentioned", "Deal Received", "Deal Underwritten", "Engagement Letter Sent", "Engagement Letter Signed", "Deal Taken To Market", "Intro To Capital Made", "Term Sheet Issued", "Term Sheet Signed", "Deal Closed"];

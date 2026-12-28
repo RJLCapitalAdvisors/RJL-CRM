@@ -23,7 +23,7 @@ type Struck = { name: string; companyId: string | null; how: string; at: string;
  * investor search). The draft opens in Outlook like the one from the search; the earlier letter's sent and confirmed
  * marks are forgotten so the new send is watched afresh.
  */
-export function AgreedGroups({ dealId, groups, struck, confirmed, signed }: { dealId: string; groups: Group[]; struck: Struck[]; confirmed: { at: string; by: string | null } | null; signed: boolean }) {
+export function AgreedGroups({ dealId, groups, struck, offList = [], confirmed, signed }: { dealId: string; groups: Group[]; struck: Struck[]; offList?: { name: string; nobody: boolean }[]; confirmed: { at: string; by: string | null } | null; signed: boolean }) {
   const struckOf = (companyId: string) => struck.find((s) => s.companyId === companyId);
   // the whole list: the groups on the deal, then struck groups already taken off the report
   const all: { companyId: string; name: string; struck?: Struck }[] = [
@@ -82,6 +82,12 @@ export function AgreedGroups({ dealId, groups, struck, confirmed, signed }: { de
         <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {confirmed ? `${confirmed.by ?? "The sponsor"} confirmed the engagement by email on ${when(confirmed.at)}. ` : ""}
           {sponsorStruck.length > 0 ? `${sponsorStruck.length} group${sponsorStruck.length === 1 ? "" : "s"} struck in their reply are greyed out below (erased from the list, crossed out, named, or left off the list they sent back). Tick one to put it back.` : ""}
+        </p>
+      )}
+      {offList.length > 0 && (
+        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+          On the engagement letter but not on this list: {offList.map((g) => (g.nobody ? `${g.name} (nobody on file at the firm)` : g.name)).join(", ")}. The sponsor did not strike {offList.length === 1 ? "it" : "them"}.{" "}
+          {offList.some((g) => g.nobody) ? "A firm with nobody on file cannot be on the list: add a person to it, or use the firm's other record, then add it below." : "Add it below to put it back."}
         </p>
       )}
       <div className="card">

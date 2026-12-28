@@ -29,6 +29,16 @@ export default async function AgreedGroupsPage({ params }: { params: Promise<{ i
     }
   })();
   const struck = (details.engagementStruck as { name: string; companyId: string | null; how: string; at: string; by: string | null }[] | undefined) ?? [];
+  // on the letter and not on this list (a firm with nobody on file gets no row): shown, never dropped quietly (Dec 28, 2026)
+  const letterIds = (details.engagementGroupIds as string[] | undefined) ?? [];
+  const letterNames = (details.engagementGroups as string[] | undefined) ?? [];
+  const here = new Set([...groups.map((g) => g.companyId), ...struck.map((s) => s.companyId ?? "")]);
+  const hereNames = new Set([...groups.map((g) => g.name), ...struck.map((s) => s.name)]);
+  const onLetter = letterIds.length || letterNames.length ? await prisma.company.findMany({ where: letterIds.length ? { id: { in: letterIds.filter((x) => !here.has(x)) } } : { name: { in: letterNames.filter((n) => !hereNames.has(n)) } }, select: { id: true, name: true, contacts: { where: { email: { not: null }, departedAt: null, unsubscribed: false }, select: { id: true }, take: 1 } } }) : [];
+  const missing = onLetter.filter((c) => !here.has(c.id) && !hereNames.has(c.name));
+  // one taken off the report by hand is not missing
+  const byHand = missing.length ? new Set((await prisma.contact.findMany({ where: { id: { in: (await prisma.trackerRemoval.findMany({ where: { dealId: deal.id }, select: { contactId: true } })).map((r) => r.contactId) } }, select: { companyId: true } })).map((c) => c.companyId)) : new Set<string | null>();
+  const offList = missing.filter((c) => !byHand.has(c.id)).map((c) => ({ name: c.name, nobody: c.contacts.length === 0 })).sort((a, b) => a.name.localeCompare(b.name));
   const confirmedAt = typeof details.engagementConfirmedAt === "string" ? details.engagementConfirmedAt : null;
   const confirmedBy = typeof details.engagementConfirmedBy === "string" ? details.engagementConfirmedBy : null;
   const signed = deal.stage !== "Engagement Letter Sent" && groups.length > 0 && !["Deal Mentioned", "Deal Received", "Deal Underwritten"].includes(deal.stage);
@@ -52,7 +62,7 @@ export default async function AgreedGroupsPage({ params }: { params: Promise<{ i
           </>
         }
       />
-      <AgreedGroups dealId={deal.id} groups={groups} struck={struck} confirmed={confirmedAt ? { at: confirmedAt, by: confirmedBy } : null} signed={signed} />
+      <AgreedGroups dealId={deal.id} groups={groups} struck={struck} offList={offList} confirmed={confirmedAt ? { at: confirmedAt, by: confirmedBy } : null} signed={signed} />
     </>
   );
 }

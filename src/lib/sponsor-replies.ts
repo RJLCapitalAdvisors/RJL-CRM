@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { graph } from "@/lib/graph";
 import { ACTIVE_STAGES } from "@/lib/taxonomy";
 import { stripDashes } from "@/lib/style";
-import { lineMatchesGroup, normName, ownListGroups, readGroupList, type StruckGroup } from "@/lib/engagement-reply";
+import { lineMatchesGroup, ownListGroups, readGroupList, removalNamesGroup, type StruckGroup } from "@/lib/engagement-reply";
 
 /**
  * Sponsors answer in whatever mailbox the thread lives in, not only in deals@. Every inbound email from a
@@ -118,7 +118,7 @@ export async function processSponsorReplies(): Promise<{ read: number; confirmed
         console.error("engagement reply read failed", d.id, String(e).slice(0, 300));
         parsed = null;
       }
-      const asked = current.filter((g) => !list.erased.includes(g) && !list.crossed.includes(g)).filter((g) => (parsed?.removeGroups ?? []).some((r) => normName(g.name).includes(normName(r)) || (normName(r).includes(normName(g.name).split(" ")[0]) && normName(g.name).split(" ")[0].length > 3)));
+      const asked = current.filter((g) => !list.erased.includes(g) && !list.crossed.includes(g)).filter((g) => (parsed?.removeGroups ?? []).some((r) => removalNamesGroup(r, g)));
       const at = a.occurredAt.toISOString();
       const by = await prisma.contact.findFirst({ where: { id: a.contactId ?? "" }, select: { firstName: true, lastName: true } }).then((c) => (c ? [c.firstName, c.lastName].filter(Boolean).join(" ") || null : null));
       const struck: StruckGroup[] = [];
