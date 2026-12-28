@@ -59,10 +59,15 @@ export async function POST(req: Request) {
       else if (event.type === "email.clicked" && ["SENT", "OPENED"].includes(rec.status)) await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "CLICKED", openedAt: new Date() } });
       else if (event.type === "email.bounced") {
         // a dead address removes the contact at once, no approval (Jonathan, Dec 8, 2026); a full mailbox or a server that is down does not
-        const { passingBounce, removeBouncedContact } = await import("@/lib/departures");
+        const { PASSING_BOUNCES_ALLOWED, keepOffForBounce, passingBounce, removeBouncedContact } = await import("@/lib/departures");
         const passing = passingBounce(event.data?.bounce);
         await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "BOUNCED", nextFollowUpAt: null, error: passing ? "bounced for now (mailbox full or server down)" : "bounced: address is dead, contact removed" } });
         if (!passing) await removeBouncedContact(rec.contactId, String(event.data?.bounce?.message ?? event.data?.to ?? "address rejected"), rid ?? null).catch(() => null);
+        else {
+          // the same address bouncing "for now" on another blast as well: kept off blasts from here on (Dec 28, 2026)
+          const before = await prisma.campaignRecipient.count({ where: { contactId: rec.contactId, id: { not: rec.id }, status: "BOUNCED", error: { startsWith: "bounced for now" } } });
+          if (before >= PASSING_BOUNCES_ALLOWED) await keepOffForBounce(rec.contactId, `bounced on ${before + 1} email blasts (a full mailbox or a server that was down each time)`).catch(() => null);
+        }
       } else if (event.type === "email.complained") {
         await prisma.campaignRecipient.update({ where: { id: rec.id }, data: { status: "UNSUBSCRIBED", nextFollowUpAt: null } });
         await prisma.contact.update({ where: { id: rec.contactId }, data: { unsubscribed: true } }).catch(() => null);

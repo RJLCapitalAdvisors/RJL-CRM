@@ -41,7 +41,11 @@ export async function createContact(fd: FormData) {
 }
 
 export async function updateContact(id: string, fd: FormData) {
-  await prisma.contact.update({ where: { id }, data: await contactData(fd) });
+  const data = await contactData(fd);
+  // a corrected address is a new address: the bounce on the old one says nothing about it (a removed contact stays removed)
+  const before = await prisma.contact.findUnique({ where: { id }, select: { email: true, bounceReason: true, departedAt: true } });
+  const corrected = Boolean(before?.bounceReason && !before.departedAt && data.email && data.email !== (before.email ?? "").toLowerCase());
+  await prisma.contact.update({ where: { id }, data: { ...data, ...(corrected ? { bounceReason: null } : {}) } });
   revalidatePath(`/contacts/${id}`);
   revalidatePath("/contacts");
 }

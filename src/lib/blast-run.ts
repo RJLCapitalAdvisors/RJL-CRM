@@ -68,3 +68,29 @@ export const UNSUBSCRIBED_NOTE = "Unsubscribed from email via link";
 
 /** Subjects of automatic replies (out of office): mail from the person's mailbox, not from the person. Matched without regard to case. */
 export const AUTO_REPLY = "^\\s*(automatic reply|auto[- ]?reply|autoreply|out of (the )?office)";
+
+/**
+ * Follow-ups go out on weekdays, 9 AM to 5 PM in New York, never on a holiday (Jonathan, Dec 28, 2026). Before, they went
+ * whenever a run happened: 400 at 8 AM, more whenever a page was opened, which on one blast put them at 11 PM on Dec 24 and
+ * 8 AM on Christmas Day, two to seven days after the day they were due. Now every follow-up due is sent the day it is due,
+ * in business hours; one that falls due in the evening or on a weekend goes at 9 the next working morning.
+ */
+export function followUpWindowOpen(at: Date): boolean {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", hourCycle: "h23", weekday: "short" }).formatToParts(at).map((x) => [x.type, x.value]));
+  if (p.weekday === "Sat" || p.weekday === "Sun") return false;
+  const hour = Number(p.hour);
+  if (hour < 9 || hour >= 17) return false;
+  return !usHoliday(Number(p.year), Number(p.month), Number(p.day));
+}
+
+/** The six days nobody reads a follow-up: New Year's Day, Memorial Day, July 4, Labor Day, Thanksgiving, Christmas Day. */
+export function usHoliday(year: number, month: number, day: number): boolean {
+  if ((month === 1 && day === 1) || (month === 7 && day === 4) || (month === 12 && day === 25)) return true;
+  const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 Sunday
+  if (month === 5 && dow === 1 && day > 24) return true; // the last Monday of May
+  if (month === 9 && dow === 1 && day <= 7) return true; // the first Monday of September
+  return month === 11 && dow === 4 && day >= 22 && day <= 28; // the fourth Thursday of November
+}
+
+/** The line a follow-up opens with, above the email it follows. */
+export const followUpNudge = (step: number) => (step === 1 ? "Following up on my note below in case it got buried." : "Circling back once more on the note below.");

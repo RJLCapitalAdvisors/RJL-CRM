@@ -101,10 +101,12 @@ export async function resolveParticipants(subject: string | null | undefined, ou
     const addr = p.address.toLowerCase();
     if (seen.has(addr)) continue;
     seen.add(addr);
-    let c: { id: string; companyId: string | null; ownerId?: string | null } | null = await prisma.contact.findUnique({ where: { email: addr }, select: { id: true, companyId: true, ownerId: true } });
+    let c: { id: string; companyId: string | null; ownerId?: string | null; bounceReason?: string | null; departedAt?: Date | null } | null = await prisma.contact.findUnique({ where: { email: addr }, select: { id: true, companyId: true, ownerId: true, bounceReason: true, departedAt: true } });
     if (c) {
       await fillContactName(c.id, p.name);
       if (ownerId && !c.ownerId) await prisma.contact.update({ where: { id: c.id }, data: { ownerId } }).catch(() => null);
+      // an address marked as bounced that now writes to us is alive: the mark comes off (a removed contact stays removed)
+      if (!outbound && p === from && c.bounceReason && !c.departedAt) await prisma.contact.update({ where: { id: c.id }, data: { bounceReason: null } }).catch(() => null);
     } else if (conversation && !isSystemAddress(addr)) {
       const made = await contactForEmail(addr, { name: p.name && !p.name.includes("@") ? p.name : null, ownerId }).catch(() => null);
       if (made) {

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { parseList } from "@/lib/taxonomy";
 import { listSent, mailConfigured, sendBatch, sendEmail } from "@/lib/mailer";
-import { AUTO_REPLY, BLAST_RUN_MS, NOT_LIVE, UNSUBSCRIBED_NOTE, batchFailure, sendsFromLiveSite, statusAfterRun } from "@/lib/blast-run";
+import { AUTO_REPLY, BLAST_RUN_MS, NOT_LIVE, UNSUBSCRIBED_NOTE, batchFailure, followUpNudge, followUpWindowOpen, sendsFromLiveSite, statusAfterRun } from "@/lib/blast-run";
 import { renderForRecipient } from "@/lib/campaign-render";
 import { unsubscribeUrl } from "@/lib/tokens";
 import { logActivity } from "@/lib/activity";
@@ -41,6 +41,9 @@ export async function segmentContacts(seg: Segment): Promise<SegmentRow[]> {
   });
   const seen = new Set<string>();
   const keptOff = new Set(seg.exclude ?? []);
+  // someone whose removal is waiting under Data updates (an auto-reply or a bounce said they are gone) is not written to meanwhile:
+  // a dead address on a blast costs sending reputation (Dec 28, 2026). Declining the removal puts them back on the next blast.
+  for (const p of await prisma.criteriaProposal.findMany({ where: { status: "PENDING", contactId: { not: null }, changes: { contains: "removeContact" } }, select: { contactId: true } })) keptOff.add(p.contactId!);
   // the same address on a second contact record is kept off too
   const keptOffEmails = new Set(contacts.filter((c) => keptOff.has(c.id)).map((c) => c.email!.toLowerCase()));
   const out: SegmentRow[] = [];
@@ -269,41 +272,126 @@ export async function sendDueBlasts(): Promise<number> {
   return due.length;
 }
 
-/** Nobody answered in N days: the same email again, as a reply on the same subject, until they answer or the steps run out. */
-export async function runFollowUps(): Promise<{ followedUp: number; replied: number }> {
-  if (!mailConfigured() || !sendsFromLiveSite(process.env.APP_URL)) return { followedUp: 0, replied: 0 };
-  const due = await prisma.campaignRecipient.findMany({ where: { nextFollowUpAt: { lte: new Date() }, repliedAt: null, status: { in: ["SENT", "OPENED", "CLICKED"] } }, include: { contact: { include: { company: true } }, campaign: { include: { deal: true } } }, take: 400 });
+/** Follow-ups due now: the cron's cheap first question. */
+export async function followUpsDue(): Promise<number> {
+  return prisma.campaignRecipient.count({ where: { nextFollowUpAt: { lte: new Date() }, repliedAt: null, status: { in: ["SENT", "OPENED", "CLICKED"] } } });
+}
+
+/**
+ * Nobody answered in N days: the same email again, as a reply on the same subject, until they answer or the steps run out.
+ *
+ * Since Dec 28, 2026 (Jonathan: "they could all go out, just want to know the best way") every follow-up that is due goes the
+ * day it is due, 100 at a time through Resend's batch call like a blast's first send, and only on weekdays 9 to 5 New York
+ * (followUpWindowOpen). Before, they went one by one, 400 a run, on the 8 AM job and whenever a page was opened: a blast's
+ * 2 day follow-up reached people two to seven days later, some at 11 PM on Dec 24.
+ *
+ * Nobody is ever written to twice. A batch is claimed in one statement by moving its due time an hour on (a second run finds
+ * nobody), and each person is written down as followed up before the batch is handed to Resend: a run that dies in between
+ * loses a follow-up, it never repeats one. A refusal (a quota, the key, the domain) puts the batch back as due and ends the run.
+ * Someone who answered, unsubscribed, left, or whose address has since bounced is taken off, not followed up.
+ */
+export async function runFollowUps(opts?: { budgetMs?: number }): Promise<{ followedUp: number; replied: number; stopped?: string }> {
+  if (!mailConfigured() || !sendsFromLiveSite(process.env.APP_URL) || !followUpWindowOpen(new Date())) return { followedUp: 0, replied: 0 };
+  const until = Date.now() + (opts?.budgetMs ?? BLAST_RUN_MS);
+  const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
   let followedUp = 0, replied = 0;
-  for (const r of due) {
+  let stopped: string | undefined;
+  // each blast is read once a run, not once a person: its body is the heaviest thing in the table
+  const blasts = new Map<string, { name: string; replyTo: string | null; days: number[]; ctx: Parameters<typeof renderForRecipient>[0] }>();
+  const blastFor = async (id: string) => {
+    const have = blasts.get(id);
+    if (have) return have;
+    const c = await prisma.campaign.findUniqueOrThrow({ where: { id }, include: { deal: true } });
+    const made = { name: c.name, replyTo: c.replyTo, days: parseDays(c.followUpDays), ctx: { ...c, deal: c.deal as unknown as Record<string, unknown> | null } };
+    blasts.set(id, made);
+    return made;
+  };
+  type Row = { id: string; campaignId: string; contactId: string; followUpsSent: number; lastSentAt: Date | null; sentAt: Date | null; openingLine: string | null; bodyOverride: string | null; contact: { firstName: string | null; lastName: string | null; email: string | null; companyId: string | null; unsubscribed: boolean; departedAt: Date | null; bounceReason: string | null; company: { name: string } | null } };
+  type Ready = { r: Row; step: number; nextDays: number | undefined; subject: string; html: string; replyTo: string | null; blast: string };
+  while (Date.now() < until && !stopped) {
+    const claimed = await prisma.$queryRaw<{ id: string }[]>`UPDATE "CampaignRecipient" SET "nextFollowUpAt" = (now() AT TIME ZONE 'UTC') + interval '1 hour' WHERE id IN (SELECT id FROM "CampaignRecipient" WHERE "nextFollowUpAt" <= (now() AT TIME ZONE 'UTC') AND "repliedAt" IS NULL AND status IN ('SENT', 'OPENED', 'CLICKED') ORDER BY "nextFollowUpAt", id LIMIT 100 FOR UPDATE SKIP LOCKED) RETURNING id`;
+    if (!claimed.length) break;
+    const batch: Row[] = await prisma.campaignRecipient.findMany({
+      where: { id: { in: claimed.map((c) => c.id) } },
+      select: { id: true, campaignId: true, contactId: true, followUpsSent: true, lastSentAt: true, sentAt: true, openingLine: true, bodyOverride: true, contact: { select: { firstName: true, lastName: true, email: true, companyId: true, unsubscribed: true, departedAt: true, bounceReason: true, company: { select: { name: true } } } } },
+    });
     // did they answer since the last send? (their reply lands in the sender's inbox and is logged by the mail sync)
-    const reply = await prisma.activity.findFirst({ where: { type: "EMAIL", direction: "INBOUND", contactId: r.contactId, occurredAt: { gt: r.lastSentAt ?? r.sentAt ?? new Date(0) } }, select: { id: true } });
-    if (reply || r.contact.unsubscribed || r.contact.departedAt) {
-      await prisma.campaignRecipient.update({ where: { id: r.id }, data: { status: reply ? "REPLIED" : r.contact.unsubscribed ? "UNSUBSCRIBED" : "SKIPPED", repliedAt: reply ? new Date() : null, nextFollowUpAt: null } });
-      if (reply) replied++;
-      continue;
+    const lastSend = (r: Row) => (r.lastSentAt ?? r.sentAt ?? new Date(0)).getTime();
+    const inbound = await prisma.activity.findMany({ where: { type: "EMAIL", direction: "INBOUND", contactId: { in: batch.map((r) => r.contactId) }, occurredAt: { gt: new Date(Math.min(...batch.map(lastSend))) } }, select: { contactId: true, occurredAt: true } });
+    const ready: Ready[] = [];
+    for (const r of batch) {
+      const reply = inbound.some((a) => a.contactId === r.contactId && a.occurredAt.getTime() > lastSend(r));
+      const gone = Boolean(r.contact.departedAt || r.contact.bounceReason);
+      if (reply || gone || r.contact.unsubscribed) {
+        await prisma.campaignRecipient.update({ where: { id: r.id }, data: { status: reply ? "REPLIED" : gone ? "SKIPPED" : "UNSUBSCRIBED", repliedAt: reply ? new Date() : null, nextFollowUpAt: null, ...(reply ? {} : { error: r.contact.bounceReason ? "bounced before" : r.contact.departedAt ? "left the firm" : null }) } });
+        if (reply) replied++;
+        continue;
+      }
+      const blast = await blastFor(r.campaignId);
+      const step = r.followUpsSent + 1;
+      if (step > blast.days.length || !r.contact.email) {
+        await prisma.campaignRecipient.update({ where: { id: r.id }, data: { nextFollowUpAt: null } });
+        continue;
+      }
+      const { subject, html } = renderForRecipient(blast.ctx, r);
+      const nudge = `<p style="margin:0 0 16px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a2321">${followUpNudge(step)}</p>`;
+      ready.push({ r, step, nextDays: blast.days[step], subject: `Re: ${subject}`, html: nudge + html, replyTo: blast.replyTo, blast: blast.name }); // days[step]: the gap to the following step, if any
     }
-    const days = parseDays(r.campaign.followUpDays);
-    const step = r.followUpsSent + 1;
-    if (step > days.length || !r.contact.email) {
-      await prisma.campaignRecipient.update({ where: { id: r.id }, data: { nextFollowUpAt: null } });
-      continue;
+    if (!ready.length) continue;
+    // written down first, by blast and step
+    const at = new Date();
+    const groups = new Map<string, Ready[]>();
+    for (const x of ready) groups.set(`${x.r.campaignId}:${x.step}`, [...(groups.get(`${x.r.campaignId}:${x.step}`) ?? []), x]);
+    for (const g of groups.values()) await prisma.campaignRecipient.updateMany({ where: { id: { in: g.map((x) => x.r.id) } }, data: { followUpsSent: g[0].step, lastSentAt: at, nextFollowUpAt: g[0].nextDays ? new Date(at.getTime() + g[0].nextDays * 86_400_000) : null } });
+    const undo = (x: Ready, error: string | null, due: Date | null) => prisma.campaignRecipient.update({ where: { id: x.r.id }, data: { followUpsSent: x.step - 1, lastSentAt: x.r.lastSentAt, nextFollowUpAt: due, error } }).catch(() => null);
+    const after = async (x: Ready, id: string | undefined) => {
+      if (id) await prisma.campaignRecipient.update({ where: { id: x.r.id }, data: { providerId: id } }).catch(() => null);
+      await logActivity({ type: "EMAIL", direction: "OUTBOUND", subject: x.subject, body: `Email blast follow-up ${x.step}: ${x.blast}`, contactId: x.r.contactId, companyId: x.r.contact.companyId, occurredAt: at }).catch(() => null);
+    };
+    const message = (x: Ready) => ({ to: x.r.contact.email!, subject: x.subject, html: x.html, replyTo: x.replyTo ?? undefined, headers: headersFor(x.r.contactId) });
+    let ids: string[] | null = null;
+    let error: string | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        ids = await sendBatch(ready.map(message));
+        error = null;
+        break;
+      } catch (e) {
+        error = String(e instanceof Error ? e.message : e).slice(0, 500);
+        if (batchFailure(error).kind !== "busy") break;
+        await pause(2000);
+      }
     }
-    const ctx = { ...r.campaign, deal: r.campaign.deal as unknown as Record<string, unknown> | null };
-    const { subject, html } = renderForRecipient(ctx, r);
-    const nudge = `<p style="margin:0 0 16px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55;color:#1a2321">${step === 1 ? "Following up on my note below in case it got buried." : "Circling back once more on the note below."}</p>`;
-    try {
-      const res = await sendEmail({ to: r.contact.email, subject: `Re: ${subject}`, html: nudge + html, replyTo: r.campaign.replyTo ?? undefined, headers: headersFor(r.contactId) });
-      const now = new Date();
-      const nextDays = days[step]; // the gap to the following step, if any
-      await prisma.campaignRecipient.update({ where: { id: r.id }, data: { followUpsSent: step, lastSentAt: now, providerId: res.id, nextFollowUpAt: nextDays ? new Date(now.getTime() + nextDays * 86_400_000) : null } });
-      await logActivity({ type: "EMAIL", direction: "OUTBOUND", subject: `Re: ${subject}`, body: `Email blast follow-up ${step}: ${r.campaign.name}`, contactId: r.contactId, companyId: r.contact.companyId, occurredAt: now }).catch(() => null);
-      followedUp++;
-    } catch (e) {
-      await prisma.campaignRecipient.update({ where: { id: r.id }, data: { error: String(e instanceof Error ? e.message : e).slice(0, 300), nextFollowUpAt: null } });
+    if (ids) {
+      followedUp += ready.length;
+      for (const [i, x] of ready.entries()) await after(x, ids[i]);
+    } else {
+      const why = batchFailure(error ?? "");
+      if (why.kind === "refused" || why.kind === "busy") {
+        // nothing was sent: due again, and the run ends rather than meet the same refusal a batch at a time
+        for (const x of ready) await undo(x, null, at);
+        stopped = why.kind === "busy" ? "Resend is taking sends too slowly right now." : why.why;
+      } else if (why.kind === "unsure") {
+        // Resend may or may not have taken it: they stay written down as followed up, so nobody can get it twice
+        await prisma.campaignRecipient.updateMany({ where: { id: { in: ready.map((x) => x.r.id) } }, data: { error: `follow-up: ${error}`.slice(0, 300) } }).catch(() => null);
+        stopped = why.why;
+      } else {
+        // something in this batch itself (one bad address refuses all hundred): one at a time, so only that person misses it
+        for (const x of ready) {
+          try {
+            const res = await sendEmail(message(x));
+            followedUp++;
+            await after(x, res.id);
+          } catch (e) {
+            await undo(x, String(e instanceof Error ? e.message : e).slice(0, 300), null);
+          }
+          await pause(550);
+        }
+      }
     }
-    await new Promise((res) => setTimeout(res, 400));
+    await pause(600);
   }
-  return { followedUp, replied };
+  return { followedUp, replied, ...(stopped ? { stopped } : {}) };
 }
 
 /** One email to yourself with the blast exactly as the first recipient would get it. */
@@ -375,13 +463,12 @@ export async function blastStats(id: string): Promise<BlastStats> {
 }
 
 let lastKick = 0;
-/** From page loads: anything due goes out; anyone quiet gets their follow-up. Cheap when nothing is due. */
+/** From page loads: a scheduled blast whose time has come goes out. Cheap when nothing is due. */
 export function kickBlasts(minMinutes = 5) {
   if (!mailConfigured() || !sendsFromLiveSite(process.env.APP_URL) || Date.now() - lastKick < minMinutes * 60_000) return;
   lastKick = Date.now();
   const run = async () => {
-    await sendDueBlasts().catch(() => 0);
-    await runFollowUps().catch(() => null);
+    await sendDueBlasts().catch(() => 0); // follow-ups are not sent from page loads any more: /api/cron/blast-followups does, every ten minutes in business hours (Dec 28, 2026)
   };
   void run();
 }

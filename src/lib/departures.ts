@@ -49,6 +49,32 @@ export async function proposeContactRemoval(contactId: string, evidence: string,
 export const passingBounce = (bounce: { type?: string | null; subType?: string | null; message?: string | null } | null | undefined) =>
   /transient|temporar|soft/i.test(bounce?.type ?? "") || /mailbox ?full|over ?quota|quota exceeded|try again later|temporar/i.test(`${bounce?.subType ?? ""} ${bounce?.message ?? ""}`);
 
+/** A bounce that says the address itself does not exist: not a full mailbox, a spam filter, or an email that was too large. */
+export const DEAD_ADDRESS = /address(?: you entered)? (?:couldn't|could not|wasn't|was not) (?:be )?found|(?:wasn't|weren't|was not|were not) found at |user unknown|unknown user|no such user|(?:recipient|address|mailbox|user|account)[^.\n]{0,40}(?:does not|doesn't) exist|recipient (?:address )?(?:not found|unknown)|mailbox not found|invalid recipient|\b550[ -]5\.1\.1\b|\b5\.1\.10\b|account (?:has been |is )?(?:disabled|deactivated)|domain\b[^\n]{0,40}?(?:not found|does not exist|doesn't exist|couldn't be found)/i;
+export const deadAddressBounce = (text: string | null | undefined) => DEAD_ADDRESS.test(text ?? "");
+
+/** How many blasts an address may bounce "for now" on (a full mailbox, a server that is down) before it stops being passing. */
+export const PASSING_BOUNCES_ALLOWED = 1;
+
+/**
+ * An address that keeps bouncing is kept off email blasts and reach outs (Jonathan, Dec 28, 2026: "make sure that dead emails
+ * are not included on future blasts... so that our send reputation improves over time"). This is the lighter mark, not a
+ * removal: the contact stays where it is with "Bounced" beside it (`bounceReason`), which every blast list and the reach out
+ * picker already leave out. It is for the two cases a removal is too much for: the same address bouncing "for now" on a second
+ * blast, and a deal or reach out email that came back saying the address does not exist (a bounce is not a departure, Oct 22,
+ * 2026: the person may be there under another address). It comes off by itself when the address on the contact is corrected
+ * or when an email arrives from it. Returns false when the contact was already marked.
+ */
+export async function keepOffForBounce(contactId: string, why: string): Promise<boolean> {
+  const c = await prisma.contact.findUnique({ where: { id: contactId }, select: { bounceReason: true, companyId: true } });
+  if (!c || c.bounceReason) return false;
+  const words = why.replace(/\s+/g, " ").trim().slice(0, 300);
+  await prisma.contact.update({ where: { id: contactId }, data: { bounceReason: words } });
+  // a note on the contact, written straight to the log: a bounce is not contact with the firm, so it does not move them up the lists
+  await prisma.activity.create({ data: { type: "NOTE", body: `Kept off email blasts and reach outs: ${words}. Correcting the address on this contact, or an email from them, lifts it.`, contactId, companyId: c.companyId } }).catch(() => null);
+  return true;
+}
+
 /**
  * An email blast came back from a dead address: the contact is removed without anyone approving it (Jonathan, Dec 8, 2026:
  * "Auto responses from email blasts should serve to continually update our contacts and clean our records. Bounces should

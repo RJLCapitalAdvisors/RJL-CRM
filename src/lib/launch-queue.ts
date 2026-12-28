@@ -133,6 +133,9 @@ export async function noteLaunchBounce(opts: { mailbox: string; subject: string 
     // contact gets a note, and nobody is proposed for removal; a person who left is read from what people write, not from a mail system
     const { logActivity } = await import("@/lib/activity");
     for (const p of hit) if (!already.has(p.email!.toLowerCase())) await logActivity({ type: "NOTE", body: `Bounced on the deal email "${original}": ${opts.text.replace(/\s+/g, " ").slice(0, 160)}. Check the address before the next send.`, contactId: p.id, dealId: r.dealId }).catch(() => null);
+    // when the bounce says the address does not exist, it also stays off email blasts until it is corrected (Dec 28, 2026)
+    const { deadAddressBounce, keepOffForBounce } = await import("@/lib/departures");
+    if (deadAddressBounce(opts.text)) for (const p of hit) await keepOffForBounce(p.id, `address not found on the deal email "${original}"`).catch(() => null);
     n++;
   }
   return n;
