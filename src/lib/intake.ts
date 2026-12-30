@@ -436,7 +436,10 @@ function systemPrompt(rules: string[]): string {
   ].join("\n");
 }
 
-export async function extractWithClaude(rawText: string, subject?: string | null, attachments: string[] = [], known: Partial<ExtractScope> = {}): Promise<ExtractedDeal> {
+/** The model that reads a new deal's email, OM and model into the ticket's fields. */
+export const INTAKE_MODEL = "claude-sonnet-5-5";
+
+export async function extractWithClaude(rawText: string, subject?: string | null, attachments: string[] = [], known: Partial<ExtractScope> & { model?: string } = {}): Promise<ExtractedDeal> {
   await loadChecklist(); // the Required Items List as Jonathan last edited it
   const rules = await loadUnderwritingRules(); // Settings > Underwriting rules, as last saved
   const client = claude("deal-intake");
@@ -444,14 +447,17 @@ export async function extractWithClaude(rawText: string, subject?: string | null
   // first, what kind of deal this is, so the full schema carries only the fields that apply (Oct 6, 2026)
   let scope: ExtractScope = { assetClass: known.assetClass ?? null, strategy: known.strategy ?? null };
   if (!scope.assetClass) try {
-    // Sonnet (Oct 7, 2026): naming the asset class and the strategy needs no judgement over the model; the extraction itself stays on Opus
+    // Sonnet (Oct 7, 2026): naming the asset class and the strategy needs no judgement over the model
     const c = await client.messages.parse({ model: "claude-sonnet-5", max_tokens: 300, system: "You classify a commercial real estate deal from an email and its attachments. Answer only the two fields.", messages: [{ role: "user", content: content.slice(0, 40_000) }], output_config: { format: zodOutputFormat(classifyOutput) } });
     if (c.parsed_output) scope = { assetClass: c.parsed_output.assetClass || null, strategy: scope.strategy ?? (c.parsed_output.strategy || null) };
   } catch (e) {
     console.error("intake classify failed, reading with the general schema:", String(e).slice(0, 160));
   }
+  // The read itself: Sonnet 5.5 since Dec 30, 2026 (Jonathan: "too many API credits for ... reading a new deal email"), two fifths
+  // of Opus's price a token on a read that averages 94,000 tokens of OM and model. `model` lets a script read the same email with
+  // another model to compare (scripts/_intake-compare.ts); the CRM itself never passes it.
   const response = await client.messages.parse({
-    model: "claude-opus-5",
+    model: known.model ?? INTAKE_MODEL,
     max_tokens: 16000,
     // the rules are the same on every call; cached, the repeat reads within a few minutes (a sponsor's three emails, a multi-deal forward, the sponsor-reply sweep) pay a tenth for them (Oct 14, 2026)
     system: [{ type: "text", text: systemPrompt(rules), cache_control: { type: "ephemeral" } }],

@@ -66,6 +66,9 @@ export async function findCalls(terms: string[], transcripts?: Transcript[], opt
   });
 }
 
+/** The model that reads call notes into a ticket. */
+export const CALLS_MODEL = "claude-sonnet-5-5";
+
 const Enriched = z.object({
   summary: z.string().describe("The business plan paragraph, rewritten to fold in what the calls added. Same rules: location and market first, anchors/key tenants, value-add thesis, physical attributes; 4-6 sentences; flowing prose; no dashes; nothing that has its own field. Return the existing text unchanged if the calls add nothing."),
   sponsorExperience: z.string().describe("The sponsor bio, 3-4 sentences about the firm only: founding background, focus/strategy, geography, scale/track record. Nothing about this deal (its approvals, zoning, grants, brokers or lenders). No return figures, no dashes. Fold in what the calls added; return the existing text unchanged if nothing new."),
@@ -123,8 +126,10 @@ export async function enrichFromCalls(dealId: string, transcripts?: Transcript[]
   // 285 of 302 reads (Nov 19 to Dec 18, 2026): nothing was saved, the deal was never marked read, and the same dozen
   // deals were paid for again every morning. So the cap leaves room, and a read that still comes back unusable marks the
   // deal read. Only a failed request (no credits, a timeout) leaves it for the next pass.
+  // Sonnet 5.5, not Opus (Jonathan, Dec 30, 2026: "too many API credits for reading Fireflies calls"): two fifths of the price a
+  // token. The work is folding call notes into two paragraphs and a few facts, which needs no Opus.
   const res = await client.messages.parse({
-    model: "claude-opus-5",
+    model: CALLS_MODEL,
     max_tokens: 16_000,
     system: "You maintain deal tickets for RJL Capital Advisors, a real estate capital advisor. You get a deal's current business plan and sponsor bio, the sponsor's known Q&A, and summaries of recorded calls with the sponsor. Improve the two narratives only with what the calls clearly establish about this deal or this sponsor; never invent, never add numbers that have their own field (price, returns, costs, size, unit count, dates). No dashes as punctuation anywhere. Flag nothing as TBD; leave it out instead.",
     messages: [{ role: "user", content: `DEAL: ${deal.propertyName ?? deal.name}\nSPONSOR: ${deal.sponsorName ?? ""}\n\nCURRENT BUSINESS PLAN:\n${deal.summary ?? "(none yet)"}\n\nCURRENT SPONSOR BIO:\n${deal.sponsorExperience ?? "(none yet)"}\n\nKNOWN Q&A:\n${known || "(none)"}\n\nOPEN TICKET FIELDS (fill only from what the calls say; blank ones only): ${Object.entries(blankFields).filter(([, b]) => b).map(([k]) => k).join(", ") || "(none)"}. Options: unitMix one of ${UNIT_MIXES.join(" | ")}; lenderType one of ${LENDER_TYPES.join(" | ")}; loanTerm one of ${LOAN_TERMS.join(" | ")}.\n\nOPEN CHECKLIST QUESTIONS (answer by key only when the calls clearly do):\n${open.map((it) => `${it.key}: ${it.question ?? it.label}`).join("\n") || "(none)"}\n\nCALLS:\n${callText.slice(0, 40_000)}` }],
