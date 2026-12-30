@@ -928,9 +928,11 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     setFontSize(SIZES.includes(pt) ? pt : "11");
   };
 
-  // a firm's token: a straight tile, the same size as every other, in even columns (design cleanup, Dec 30, 2026: "straighter")
-  const pill = (selected: boolean, on = true) => `flex h-full items-start gap-0.5 rounded-md border px-2 py-1.5 text-sm ${selected ? "border-sky-600 bg-sky" : on ? "border-line bg-paper" : "border-line bg-cream-50 opacity-60"}`;
-  const tokenBtn = "-my-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 text-xs hover:bg-black/5";
+  // a firm's token: a straight tile, the same size as every other, in even columns (design cleanup, Dec 30, 2026: "straighter").
+  // One fixed height, two lines, and neither line wraps: a long list of people is cut with "..." and shown whole on hover
+  // (Jonathan, Dec 30, 2026: "make the boxes all the same height (narrower) and don't let them enlarge").
+  const pill = (selected: boolean, on = true) => `flex h-[46px] items-start gap-0.5 overflow-hidden rounded-md border px-2 py-1 text-sm ${selected ? "border-sky-600 bg-sky" : on ? "border-line bg-paper" : "border-line bg-cream-50 opacity-60"}`;
+  const tokenBtn = "flex h-6 min-w-6 shrink-0 items-center justify-center whitespace-nowrap rounded px-1 text-xs hover:bg-black/5";
   const saveLabel = saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "dirty" ? "Unsaved changes" : saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
 
   // the order of the tokens is worked out here, after every piece of state it reads exists (it crashed the Follow ups page when it ran above the results state, Oct 1, 2026)
@@ -947,7 +949,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
           {saveLabel && <span className={`shrink-0 text-xs font-normal ${saveState === "dirty" ? "text-amber-700" : "text-muted"}`}>{saveLabel}</span>}
         </div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-1.5 p-3">
-          <div className={`${pill(current === GENERAL)} col-span-full !items-center`}>
+          <div className={`${pill(current === GENERAL)} col-span-full !h-9 !items-center`}>
             <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setCurrent(GENERAL)} title="The email everyone gets, with no name in the greeting. Edit it once here.">
               <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-white">
                 <PenLine className="h-3 w-3" />
@@ -968,10 +970,10 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                     <span className="mt-0.5 shrink-0"><CompanyLogo domain={f.domain} name={f.company} size={18} /></span>
                     <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium leading-5" title={f.company}>{f.company}</span>
-                    <span className="flex flex-wrap items-baseline gap-x-1.5 leading-4">
+                    <span className="flex items-baseline gap-x-1.5 overflow-hidden whitespace-nowrap leading-4">
                     {res?.to?.length && !res.pending ? (
                       // who the email went to, the ones it bounced for struck through, and anyone picked since who has not had it (+ Colin)
-                      <span className="text-xs text-muted">
+                      <span className="min-w-0 truncate text-xs text-muted">
                         {res.to.map((p, i) => (
                           <span key={p.id}>
                             {i ? ", " : ""}
@@ -981,15 +983,15 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                         {freshFor(f).map((id) => <span key={id} className="text-sky-700" title="Ticked; has not had this email yet">{` + ${f.people.find((x) => x.id === id)?.name.split(" ")[0] ?? ""}`}</span>)}
                       </span>
                     ) : (
-                      <span className={`text-xs ${chosen.length || !on ? "text-muted" : "text-red-700"}`}>{chosen.length ? chosen.map((p) => p.name.split(" ")[0]).join(", ") : f.unreached ? "" : "nobody picked"}</span>
+                      <span className={`min-w-0 truncate text-xs ${chosen.length || !on ? "text-muted" : "text-red-700"}`} title={chosen.length > 2 ? chosen.map((p) => p.name).join(", ") : undefined}>{chosen.length ? chosen.map((p) => p.name.split(" ")[0]).join(", ") : f.unreached ? "" : "nobody picked"}</span>
                     )}
-                    {draftFor(f)?.touched && !res && <span className="text-xs text-sky-700" title="This firm's email has its own edits on top of the General email">edited</span>}
-                    {res && !res.pending && !needsResend(f) && <span className="text-xs text-emerald-700" title={res.bounced?.length || (res.to ?? []).some((p) => departedIds(f).has(p.id)) ? `Sent; someone still at ${f.company} has it. Struck through: ${resendWhy(f, res)}` : "Sent"}>sent</span>}
-                    {res?.pending && <span className="text-xs text-sky-700">queued</span>}
-                    {needsResend(f) && <span className="text-xs font-medium text-red-700" title={`Nobody still at ${f.company} has this email: ${resendWhy(f, res!)}`}>needs resend</span>}
-                    {!followup && f.status >= 2 && !res && <span className="text-xs text-muted">{on ? "sending again" : "sent earlier"}</span>}
-                    {followup && !res && <span className="text-xs text-muted">{f.unreached ? "nobody there has it (bounced or left): send it again from Send deal" : !f.followupTo ? "no sent email on record" : f.status === 2 ? `sent ${f.sentOn ? new Date(f.sentOn).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : "earlier"}, quiet` : f.status === 3 ? `followed up${(f.followups ?? 0) > 1 ? ` ${f.followups}x` : ""}, quiet` : f.status >= 7 ? (f.defaultContactIds.some((id) => f.people.find((p) => p.id === id)?.unsubscribed) ? "unsubscribed" : "passed") : "answered"}</span>}
-                    {followup && res?.ok && <span className="text-xs text-muted">{round > 1 ? `follow-up ${round} sent` : "followed up"}</span>}
+                    {draftFor(f)?.touched && !res && <span className="shrink-0 text-xs text-sky-700" title="This firm's email has its own edits on top of the General email">edited</span>}
+                    {res && !res.pending && !needsResend(f) && <span className="shrink-0 text-xs text-emerald-700" title={res.bounced?.length || (res.to ?? []).some((p) => departedIds(f).has(p.id)) ? `Sent; someone still at ${f.company} has it. Struck through: ${resendWhy(f, res)}` : "Sent"}>sent</span>}
+                    {res?.pending && <span className="shrink-0 text-xs text-sky-700">queued</span>}
+                    {needsResend(f) && <span className="shrink-0 text-xs font-medium text-red-700" title={`Nobody still at ${f.company} has this email: ${resendWhy(f, res!)}`}>needs resend</span>}
+                    {!followup && f.status >= 2 && !res && <span className="shrink-0 text-xs text-muted">{on ? "sending again" : "sent earlier"}</span>}
+                    {followup && !res && <span className={`text-xs text-muted ${f.unreached || !f.followupTo ? "min-w-0 truncate" : "shrink-0"}`} title={f.unreached ? "Nobody there has it (bounced or left): send it again from Send deal" : undefined}>{f.unreached ? "nobody there has it (bounced or left): send it again from Send deal" : !f.followupTo ? "no sent email on record" : f.status === 2 ? `sent ${f.sentOn ? new Date(f.sentOn).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : "earlier"}, quiet` : f.status === 3 ? `followed up${(f.followups ?? 0) > 1 ? ` ${f.followups}x` : ""}, quiet` : f.status >= 7 ? (f.defaultContactIds.some((id) => f.people.find((p) => p.id === id)?.unsubscribed) ? "unsubscribed" : "passed") : "answered"}</span>}
+                    {followup && res?.ok && <span className="shrink-0 text-xs text-muted">{round > 1 ? `follow-up ${round} sent` : "followed up"}</span>}
                     </span>
                     </span>
                   </button>
