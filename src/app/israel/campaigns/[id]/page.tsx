@@ -46,7 +46,7 @@ export default async function IlCampaignPage({ params }: { params: Promise<{ id:
           </>
         }
       />
-      <div className="grid gap-4 px-8 py-6 xl:grid-cols-[1fr_360px]">
+      <div className="grid gap-4 px-6 py-6 xl:grid-cols-[1fr_360px]">
         <IlBlastPanel id={c.id} copy={{ subject: c.subject, bodyHtml: c.bodyHtml }} status={c.status} stats={stats} from={from} me={me?.accounts.IL ?? me?.israelEmail ?? me?.email ?? null} configured={mailConfigured()} />
         <div className="card self-start">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">

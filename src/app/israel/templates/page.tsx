@@ -36,7 +36,7 @@ export default async function IlTemplatesPage({ searchParams }: { searchParams: 
           </form>
         }
       />
-      <div className="flex flex-col gap-4 px-8 py-5">
+      <div className="flex flex-col gap-4 px-6 py-5">
         <div className="flex gap-1">
           {KINDS.map((k) => (
             <Link key={k.key} href={`/israel/templates?kind=${k.key}`} className={`rounded-md px-4 py-2 text-sm font-medium ${kind.key === k.key ? "bg-ink text-paper" : "bg-cream text-ink hover:bg-sky/40"}`}>

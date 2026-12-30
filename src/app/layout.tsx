@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { currentUser } from "@/lib/current-user";
+// Inter, served from the CRM itself (no outside font service): the one typeface of every page (design cleanup, Dec 30, 2026)
+import "@fontsource-variable/inter/wght.css";
 import "./globals.css";
 import { WorkspaceSidebar } from "@/components/workspace-sidebar";
 import { ClaudeCreditBanner } from "@/components/claude-meter";

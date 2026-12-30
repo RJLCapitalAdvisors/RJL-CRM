@@ -12,7 +12,7 @@ export default async function UsersPage() {
   return (
     <>
       <PageHeader title="Users" subtitle="Who uses the CRM. Add a person by email and the invite goes out with the sign-in link." />
-      <div className="mx-auto max-w-5xl space-y-4 px-8 py-6">
+      <div className="max-w-5xl space-y-4 px-6 py-6">
         <UsersCard users={users} workspace="CA" canEdit={Boolean(me?.canManageUsers)} meId={me?.id} />
       </div>
     </>

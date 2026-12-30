@@ -11,7 +11,7 @@ export default async function NewIlProjectPage() {
   return (
     <>
       <PageHeader title="New project" subtitle="The whole building or development. Apartments inside it are added under Apartments and linked to it." />
-      <div className="mx-auto max-w-2xl px-8 py-5">
+      <div className="max-w-2xl px-6 py-5">
         <div className="card p-5">
           <IlProjectForm developers={developers} action={createIlProject} />
         </div>

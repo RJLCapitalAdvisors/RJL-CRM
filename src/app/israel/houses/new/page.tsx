@@ -13,7 +13,7 @@ export default async function NewHousePage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title="New house" subtitle="Enter what you know. Developer, broker and seller are linked on the ticket afterwards." />
-      <div className="mx-auto max-w-2xl px-8 py-5">
+      <div className="max-w-2xl px-6 py-5">
         <div className="card p-5">
           <HouseForm h={{ projectId: typeof sp.projectId === "string" ? sp.projectId : null }} fx={fx} projects={projects} action={createHouse} />
         </div>

@@ -34,7 +34,7 @@ export default async function IsraelDashboard() {
   return (
     <>
       <PageHeader title="Dashboard" />
-      <div className="grid gap-4 px-8 py-5 xl:grid-cols-2">
+      <div className="grid gap-4 px-6 py-5 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
         <div className="card self-start">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="text-sm font-semibold">Data updates</div>
@@ -60,7 +60,7 @@ export default async function IsraelDashboard() {
             </ul>
           )}
         </div>
-        <div className="card self-start">
+        <div className="card self-start xl:row-span-2">
           <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <div className="text-sm font-semibold">Deals mentioned</div>
             <span className="text-xs text-muted">{mentions.length}</span>

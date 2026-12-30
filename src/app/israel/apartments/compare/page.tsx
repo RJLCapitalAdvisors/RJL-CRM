@@ -89,11 +89,11 @@ export default async function CompareUnitsPage({ searchParams }: { searchParams:
         }
       />
       {apts.length === 0 ? (
-        <div className="px-8 py-10 text-sm text-muted">
+        <div className="px-6 py-10 text-sm text-muted">
           Nothing to compare. Open <Link href="/israel/apartments?compare=1" className="text-sky-600 hover:underline">Apartments</Link>, click Compare units, tick up to {MAX_COMPARE} apartments and click Compare.
         </div>
       ) : (
-        <div className="overflow-x-auto px-8 py-5">
+        <div className="overflow-x-auto px-6 py-5">
           <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(220px, 1fr))`, minWidth: `${cols * 240}px` }}>
             {apts.map((a) => (
               <div key={a.id} className="card flex flex-col">

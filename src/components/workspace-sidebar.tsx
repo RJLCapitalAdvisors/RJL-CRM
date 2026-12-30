@@ -83,33 +83,33 @@ export function WorkspaceSidebar({ user, sides = [] }: { user: { name: string; o
     document.body.classList.toggle("acquisitions", acquisitions);
   }, [israel, acquisitions]);
 
-  const tile = (active: boolean, open: boolean) => `flex h-14 items-center justify-center rounded-lg border px-2 transition ${!open ? "border-dashed border-line opacity-35 grayscale hover:opacity-60" : active ? "border-sky-600 shadow-sm ring-2 ring-sky/40" : "border-line opacity-60 hover:opacity-100"}`;
+  const tile = (active: boolean, open: boolean) => `flex h-12 items-center justify-center overflow-hidden rounded-lg border px-2 transition ${!open ? "border-dashed border-line-strong opacity-35 grayscale hover:opacity-60" : active ? "border-sky-600 shadow-sm ring-2 ring-sky/50" : "border-line opacity-60 hover:opacity-100"}`;
   const signIn = (b: "CA" | "IL" | "AQ", next: string) => `/login?business=${b}&next=${encodeURIComponent(next)}`;
   return (
     <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-line bg-cream">
-      <div className={`grid gap-2 px-3 pt-4 ${single ? "grid-cols-1" : "grid-cols-2"}`}>
+      <div className={`grid gap-2 border-b border-line px-3 pb-3 pt-3 ${single ? "grid-cols-1" : "grid-cols-2"}`}>
         {showCA && (
           <a href={openCA ? "/" : signIn("CA", "/")} aria-current={ca && openCA ? "page" : undefined} title={openCA ? "RJL Capital Advisors" : "Sign in with your @rjlcapadvisors.com account to open RJL Capital Advisors"} className={`${tile(ca, openCA)} bg-white`}>
-            <Image src="/logo.png" alt="RJL Capital Advisors" width={180} height={64} priority className="h-auto w-full" />
+            <Image src="/logo.png" alt="RJL Capital Advisors" width={180} height={64} priority className="h-auto max-h-9 w-auto max-w-full object-contain" />
           </a>
         )}
         {showIL && (
           <a href={openIL ? "/israel" : signIn("IL", "/israel")} aria-current={israel && openIL ? "page" : undefined} title={openIL ? "RJL Israel" : "Sign in with your @rjlisrael.com or @liviemisrael.com account to open RJL Israel"} className={`${tile(israel, openIL)} bg-[#161b21]`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/israel-logo.svg" alt="RJL Israel" className="h-auto w-full" />
+            <img src="/israel-logo.svg" alt="RJL Israel" className="h-auto max-h-9 w-auto max-w-full object-contain" />
           </a>
         )}
         {showAQ && (
-          <a href={openAQ ? "/acquisitions" : signIn("AQ", "/acquisitions")} aria-current={acquisitions && openAQ ? "page" : undefined} title={openAQ ? "RJL Acquisitions" : "Sign in with your @rjlcapadvisors.com account to open RJL Acquisitions"} className={`${tile(acquisitions, openAQ)} ${single ? "mx-auto w-2/3" : "col-span-2 mx-auto w-1/2"}`}>
+          <a href={openAQ ? "/acquisitions" : signIn("AQ", "/acquisitions")} aria-current={acquisitions && openAQ ? "page" : undefined} title={openAQ ? "RJL Acquisitions" : "Sign in with your @rjlcapadvisors.com account to open RJL Acquisitions"} className={`${tile(acquisitions, openAQ)} bg-[#fffbe8] ${single ? "" : "col-span-2"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/acquisitions-logo.svg" alt="RJL Acquisitions" className="h-auto w-full" />
+            <img src="/acquisitions-logo.svg" alt="RJL Acquisitions" className="h-auto max-h-9 w-auto max-w-full object-contain" />
           </a>
         )}
       </div>
       {user && !single && showCA && showIL && !(openCA && openIL) && <div className="px-4 pt-2 text-[11px] leading-snug text-muted">{openCA ? "RJL Israel is faded until you sign in with your @rjlisrael.com account. Click its logo." : "RJL Capital Advisors is faded until you sign in with your @rjlcapadvisors.com account. Click its logo."}</div>}
       {user && showAQ && !single && !openAQ && <div className="px-4 pt-2 text-[11px] leading-snug text-muted">RJL Acquisitions is faded until you click its logo and sign in once with your @rjlcapadvisors.com account.</div>}
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-3">{israel ? <Nav items={IL_NAV} apartmentSteps /> : acquisitions ? <Nav items={AQ_NAV} propertySteps /> : <Nav items={CA_NAV.filter((n) => !n.ownerOnly || !user || user.owner)} dealSteps />}</div>
-      <div className="px-5 py-4 text-xs text-muted">
+      <div className="border-t border-line px-4 py-3 text-xs text-muted">
         {user ? (
           <>
             <div className="font-medium text-ink">{user.name}</div>
@@ -133,11 +133,11 @@ export function WorkspaceSidebar({ user, sides = [] }: { user: { name: string; o
 
 function Nav({ items, dealSteps = false, apartmentSteps = false, propertySteps = false }: { items: { href: string; label: string; icon: React.ComponentType<{ className?: string }>; exact?: boolean; except?: string[] }[]; dealSteps?: boolean; apartmentSteps?: boolean; propertySteps?: boolean }) {
   return (
-    <nav className="flex flex-col gap-1 pb-2">
+    <nav className="flex flex-col gap-0.5 pb-2">
       {items.map((n) => (
         <div key={n.href}>
           <NavLink href={n.href} exact={n.exact} except={n.except}>
-            <n.icon className="h-4 w-4" />
+            <n.icon className="h-4 w-4 shrink-0" />
             {n.label}
           </NavLink>
           {dealSteps && n.href === "/templates" && <TemplatesSubnav />}
@@ -201,25 +201,25 @@ function BlastSubnav() {
   const onList = pathname === "/campaigns";
   const sendId = !onBuild && pathname !== "/campaigns" ? pathname.split("/")[2] ?? null : null;
   const id = sendId ?? (onBuild ? sp.get("edit") : null);
-  const row = "flex items-center gap-2 rounded px-2 py-1 text-xs";
+  const row = "subnav-row";
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
-      <Link href={id ? `/campaigns/new?edit=${id}` : "/campaigns/new"} className={`${row} ${onBuild ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`} aria-current={onBuild ? "step" : undefined}>
+    <div className="subnav">
+      <Link href={id ? `/campaigns/new?edit=${id}` : "/campaigns/new"} className={`${row} ${onBuild ? "subnav-on" : ""}`} aria-current={onBuild ? "step" : undefined}>
         <PenLine className="h-3.5 w-3.5" />
         1. The email and who gets it
       </Link>
       {id ? (
-        <Link href={`/campaigns/${id}`} className={`${row} ${sendId ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`} aria-current={sendId ? "step" : undefined}>
+        <Link href={`/campaigns/${id}`} className={`${row} ${sendId ? "subnav-on" : ""}`} aria-current={sendId ? "step" : undefined}>
           <Send className="h-3.5 w-3.5" />
           2. Send
         </Link>
       ) : (
-        <span className={`${row} cursor-default text-muted opacity-60`} title="Opens once the draft is created or scheduled on page one">
+        <span className={`${row} cursor-default !text-muted opacity-60 hover:!bg-transparent`} title="Opens once the draft is created or scheduled on page one">
           <Send className="h-3.5 w-3.5" />
           2. Send
         </span>
       )}
-      <Link href="/campaigns?list=1" className={`${row} ${onList ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`} aria-current={onList ? "page" : undefined}>
+      <Link href="/campaigns?list=1" className={`${row} ${onList ? "subnav-on" : ""}`} aria-current={onList ? "page" : undefined}>
         <History className="h-3.5 w-3.5" />
         Previous blasts
       </Link>
@@ -237,9 +237,9 @@ function TemplatesSubnav() {
     { href: "/templates/required-items", label: "Required Items Lists", icon: ListChecks, on: onLists },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${s.on ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${s.on ? "subnav-on" : ""}`}>
           <s.icon className="h-3.5 w-3.5" />
           {s.label}
         </Link>
@@ -264,9 +264,9 @@ function SettingsSubnav() {
     { href: "/settings/claude-usage", label: "Claude usage", icon: Sparkles, on: onClaude },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${s.on ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${s.on ? "subnav-on" : ""}`}>
           <s.icon className="h-3.5 w-3.5" />
           {s.label}
         </Link>
@@ -284,9 +284,9 @@ function AqPipelineSubnav() {
     { href: "/acquisitions/pipeline/deals", label: "Deals Pipeline" },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${pathname.startsWith(s.href) ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${pathname.startsWith(s.href) ? "subnav-on" : ""}`}>
           <ListChecks className="h-3.5 w-3.5" />
           {s.label}
         </Link>
@@ -303,9 +303,9 @@ function AqJunkSubnav() {
     { href: "/acquisitions/junk/phones", label: "Junk Phone Numbers", icon: Trash2 },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${pathname.startsWith(s.href) ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${pathname.startsWith(s.href) ? "subnav-on" : ""}`}>
           <s.icon className="h-3.5 w-3.5" />
           {s.label}
         </Link>
@@ -326,9 +326,9 @@ function AqContactsSubnav() {
     { href: "/acquisitions/contacts?role=Buyer", label: "Buyers", on: roles.length === 1 && roles[0] === "Buyer" },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${s.on ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${s.on ? "subnav-on" : ""}`}>
           <Users className="h-3.5 w-3.5" />
           {s.label}
         </Link>
@@ -352,9 +352,9 @@ function SideSettingsSubnav({ base }: { base: string }) {
     { href: base + "/claude-usage", label: "Claude usage", icon: Sparkles, on: onClaude },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${s.on ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${s.on ? "subnav-on" : ""}`}>
           <s.icon className="h-3.5 w-3.5" />
           {s.label}
         </Link>
@@ -376,9 +376,9 @@ function IlTemplatesSubnav() {
     { href: "/israel/templates/forms", label: "Submission forms", icon: ClipboardList, on: onForms },
   ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
+    <div className="subnav">
       {items.map((s) => (
-        <Link key={s.href} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${s.on ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.href} href={s.href} className={`subnav-row ${s.on ? "subnav-on" : ""}`}>
           <s.icon className="h-3.5 w-3.5" />
           {s.label}
         </Link>

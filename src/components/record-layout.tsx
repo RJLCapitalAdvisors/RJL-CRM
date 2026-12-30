@@ -17,13 +17,13 @@ export function RecordLayout({ left, center, right }: { left: React.ReactNode; c
 export function RecordHeader({ backHref, backLabel, initial, avatar, title, subtitle, lines, actions }: { backHref: string; backLabel: string; initial: string; avatar?: React.ReactNode; title: React.ReactNode; subtitle?: React.ReactNode; lines?: React.ReactNode[]; actions?: React.ReactNode }) {
   return (
     <div className="card p-4">
-      <Link href={backHref} className="text-xs text-muted hover:underline">
+      <Link href={backHref} className="text-xs font-medium text-muted hover:text-ink hover:underline">
         ← {backLabel}
       </Link>
       <div className="mt-3 flex items-start gap-3">
         {avatar ?? <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky text-base font-semibold text-ink">{initial}</div>}
         <div className="min-w-0">
-          <h1 className="break-words text-lg font-semibold leading-tight">{title}</h1>
+          <h1 className="break-words text-lg font-semibold leading-snug tracking-tight">{title}</h1>
           {subtitle && <div className="text-sm text-ink-soft">{subtitle}</div>}
           {lines?.map((l, i) => (
             <div key={i} className="text-sm text-sky-600">
@@ -32,7 +32,7 @@ export function RecordHeader({ backHref, backLabel, initial, avatar, title, subt
           ))}
         </div>
       </div>
-      {actions && <div className="mt-4 flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="action-grid mt-4 border-t border-line pt-4">{actions}</div>}
     </div>
   );
 }
@@ -40,7 +40,7 @@ export function RecordHeader({ backHref, backLabel, initial, avatar, title, subt
 export function AboutCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="card">
-      <div className="border-b border-line px-4 py-3 text-sm font-semibold">{title}</div>
+      <div className="card-head">{title}</div>
       <div className="px-4 py-2">{children}</div>
     </div>
   );
@@ -50,7 +50,7 @@ export function AboutCard({ title, children }: { title: string; children: React.
 export function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; children: React.ReactNode }) {
   return (
     <div className="border-b border-line py-2.5 last:border-0">
-      <label htmlFor={htmlFor} className="mb-1 block text-xs text-muted">
+      <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-muted">
         {label}
       </label>
       {children}
@@ -61,9 +61,9 @@ export function Field({ label, htmlFor, children }: { label: string; htmlFor?: s
 export function AssocCard({ title, count, addHref, addLabel = "Add", children, empty }: { title: string; count: number; addHref?: string; addLabel?: string; children?: React.ReactNode; empty: string }) {
   return (
     <div className="card">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <div className="text-sm font-semibold">
-          {title} ({count})
+      <div className="card-head">
+        <div>
+          {title} <span className="font-normal text-muted">({count})</span>
         </div>
         {addHref && (
           <Link href={addHref} className="text-xs font-medium text-sky-600 hover:underline">

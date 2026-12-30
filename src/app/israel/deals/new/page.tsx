@@ -12,7 +12,7 @@ export default async function NewIlDealPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title="New deal" subtitle="A buyer pursuing an apartment. It starts as a Lead and moves across the board from there." />
-      <div className="mx-auto max-w-2xl px-8 py-5">
+      <div className="max-w-2xl px-6 py-5">
         <div className="card p-5">
           <IlDealForm d={{ apartmentId: typeof sp.apartmentId === "string" ? sp.apartmentId : null, buyerContactId: typeof sp.buyerId === "string" ? sp.buyerId : null }} {...opts} action={createIlDeal} />
         </div>

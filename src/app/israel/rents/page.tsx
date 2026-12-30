@@ -37,7 +37,7 @@ export default async function RentsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader title="The Rents" subtitle={`${hoods.toLocaleString("en-US")} neighborhoods in ${cities.length} cities and towns · ${typed.toLocaleString("en-US")} rents typed · click a rent to type it; apartment tickets and the yield heat map read from here`} />
-      <div className="grid gap-4 px-8 py-4 xl:grid-cols-[300px_1fr]">
+      <div className="grid gap-4 px-6 py-4 xl:grid-cols-[300px_1fr]">
         <RentsFilters cities={cities.map((c) => ({ city: c.city, n: c._count }))} initial={{ city, q, rooms, filled }} total={total} typed={typed} />
         <div className="min-w-0">
           <div className="mb-2 flex items-center gap-3">

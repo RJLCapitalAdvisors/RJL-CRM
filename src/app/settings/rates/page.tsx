@@ -20,7 +20,7 @@ export default async function RateCurvePage() {
   return (
     <>
       <PageHeader title="Rate curve" subtitle="The SOFR forward curve, one month per line. A deal email prices a floating loan off the month it is expected to close; without that month here it uses today's SOFR and says so." />
-      <div className="mx-auto max-w-4xl space-y-6 px-8 py-6">
+      <div className="max-w-4xl space-y-6 px-6 py-6">
         <div className="card">
           <div className="flex items-center justify-between border-b border-line bg-cream px-4 py-2">
             <div className="text-sm font-semibold">SOFR forward curve</div>

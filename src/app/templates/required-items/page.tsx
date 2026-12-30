@@ -17,7 +17,7 @@ export default async function RequiredItemsPage() {
   return (
     <>
       <PageHeader title="Required Items Lists" subtitle="What we ask a sponsor for. The first two windows are the defaults; a window with asset classes picked takes over for those classes. One item per line." />
-      <div className="px-8 py-5">
+      <div className="px-6 py-5">
         <RequiredWindows windows={rows.map((w) => ({ id: w.id, kind: w.kind, isDefault: w.isDefault, assetClasses: parseList(w.assetClasses), text: w.text }))} workspace="CA" assetClasses={ASSET_CLASSES} />
         <div className="mt-4 text-xs text-muted">Changes save as you type and apply from the next email the deals mailbox reads. A line that matches a built-in item keeps its behavior (the Excel model counts only when an Excel file arrives; Current occupancy fills the occupancy field); any other line becomes a question of its own.</div>
       </div>

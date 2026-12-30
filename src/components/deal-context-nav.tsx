@@ -63,9 +63,9 @@ export function DealContextNav({ section = "deals" }: { section?: "deals" | "inv
   // the block is there from the start, with the way to begin one; the first reach out takes its place
   if (!shown && section !== "deals" && latestRead) {
     return (
-      <div className="ml-3 mt-0.5 mb-1 border-l-2 border-line pl-2">
-        <div className="px-1 pb-1 text-[10px] uppercase tracking-wide text-muted">No reach out yet</div>
-        <Link href={`/${section}`} className="flex items-center gap-2 rounded px-2 py-1 text-xs text-ink-soft hover:bg-sky/40" title={`Tick up to ${section === "sponsors" ? "100 sponsors" : "30 investor firms"} on ${section === "sponsors" ? "Sponsor" : "Investor"} search and click Reach out`}>
+      <div className="subnav !border-line-strong">
+        <div className="subnav-kicker">No reach out yet</div>
+        <Link href={`/${section}`} className="subnav-row" title={`Tick up to ${section === "sponsors" ? "100 sponsors" : "30 investor firms"} on ${section === "sponsors" ? "Sponsor" : "Investor"} search and click Reach out`}>
           <Mail className="h-3.5 w-3.5" />
           Start a reach out
         </Link>
@@ -90,13 +90,13 @@ export function DealContextNav({ section = "deals" }: { section?: "deals" | "inv
         { href: `/deals/${id}/followup`, label: "Follow ups", icon: Reply, on: pathname === `/deals/${id}/followup` },
       ];
   return (
-    <div className="ml-3 mt-0.5 mb-1 border-l-2 border-sky-600 pl-2">
-      <div className="truncate px-1 pb-1 text-xs font-semibold" title={shown.name}>
+    <div className="subnav">
+      <div className="truncate px-2 pt-0.5 text-xs font-semibold text-ink" title={shown.name}>
         {shown.name}
       </div>
-      <div className="px-1 pb-1 text-[10px] uppercase tracking-wide text-muted">{outreach ? (outreachOpen ? "Reach out" : "Your latest reach out") : shown.stage}</div>
+      <div className="subnav-kicker">{outreach ? (outreachOpen ? "Reach out" : "Your latest reach out") : shown.stage}</div>
       {steps.map((s) => (
-        <Link key={s.label} href={s.href} className={`flex items-center gap-2 rounded px-2 py-1 text-xs ${s.on ? "bg-sky text-ink font-medium" : "text-ink-soft hover:bg-sky/40"}`}>
+        <Link key={s.label} href={s.href} className={`subnav-row ${s.on ? "subnav-on" : ""}`}>
           <s.icon className="h-3.5 w-3.5" />
           {s.label}
         </Link>

@@ -16,7 +16,7 @@ export async function OutreachOwnerNote({ outreach, ownerId, meId, details, page
   ]);
   const who = owner?.name?.split(" ")[0] ?? "a colleague";
   return (
-    <div className="mx-auto mt-3 max-w-[1400px] px-5">
+    <div className="mt-3 px-6">
       <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
         This is {who}&apos;s reach out, not yours. You can look, but its emails and follow-ups go from {who}&apos;s mailbox, so only {who} can launch them.{" "}
         {mine ? (

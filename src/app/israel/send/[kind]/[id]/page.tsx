@@ -25,7 +25,7 @@ export default async function IlSendPage({ params }: { params: Promise<{ kind: s
   return (
     <>
       <PageHeader title={`Send ${noun}: ${unit.name}`} subtitle="Who gets it. Buyers are ticked first; search or filter by role, then go on to the email." />
-      <div className="px-8 py-5">
+      <div className="px-6 py-5">
         <IlRecipientPicker kind={kind as IlKind} id={id} contacts={contacts.map((c) => ({ id: c.id, name: [c.firstName, c.lastName].filter(Boolean).join(" ") || c.email!, email: c.email!, roles: JSON.parse(c.roles || "[]") as string[], company: c.company?.name ?? null, wants: [c.wantsCities, c.budgetMaxNis ? `up to ₪${Math.round(c.budgetMaxNis).toLocaleString("en-US")}` : null].filter(Boolean).join(" · ") }))} />
       </div>
     </>

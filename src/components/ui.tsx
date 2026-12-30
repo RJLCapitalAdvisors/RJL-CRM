@@ -5,12 +5,12 @@ import { parseList, roleColor } from "@/lib/taxonomy";
 /** The strip at the top of every page, kept to one line so the window below gets the room (Jonathan, Sep 18, 2026). `compact` is accepted for older callers and changes nothing. */
 export function PageHeader({ title, subtitle, actions }: { title: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; compact?: boolean }) {
   return (
-    <div className="flex min-h-[44px] items-center justify-between gap-4 border-b border-line bg-paper px-6 py-1.5">
+    <div className="flex min-h-[48px] items-center justify-between gap-4 border-b border-line bg-paper px-6 py-1.5">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-        <h1 className="text-base font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-[17px] font-semibold leading-6 tracking-tight">{title}</h1>
         {subtitle && <div className="truncate text-xs text-muted">{subtitle}</div>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2 [&_.btn-primary]:py-1 [&_.btn-primary]:text-xs [&_.btn-secondary]:py-1 [&_.btn-secondary]:text-xs">{actions}</div>}
+      {actions && <div className="page-actions flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -61,8 +61,8 @@ export function SearchForm({
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted" />
-        <input name="q" defaultValue={q} placeholder={placeholder} className="input w-72 py-1.5 pl-8 text-sm" />
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <input name="q" defaultValue={q} placeholder={placeholder} className="input w-72 pl-8" />
       </div>
       {children}
       <button className="btn-secondary" type="submit">
@@ -87,7 +87,7 @@ export function Pager({
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
-    <div className="flex items-center justify-between px-6 py-1 text-xs text-muted [&_.btn-secondary]:py-0.5 [&_.btn-secondary]:text-xs">
+    <div className="flex items-center justify-between border-t border-line bg-paper px-6 py-1.5 text-xs text-muted [&_.btn-secondary]:px-2.5 [&_.btn-secondary]:py-[3px] [&_.btn-secondary]:text-xs">
       <div>
         {from.toLocaleString()}–{to.toLocaleString()} of {total.toLocaleString()}
       </div>
@@ -124,5 +124,5 @@ export function Field({ label, children }: { label: string; children: React.Reac
 }
 
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-md border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{children}</div>;
+  return <div className="rounded-lg border border-dashed border-line-strong bg-paper/60 px-4 py-8 text-center text-sm text-muted">{children}</div>;
 }

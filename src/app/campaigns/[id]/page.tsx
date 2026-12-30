@@ -118,7 +118,7 @@ export default async function CampaignPage({ params, searchParams }: { params: P
         </div>
       )}
 
-      <div className="grid grid-cols-5 gap-6 px-8 py-6">
+      <div className="grid grid-cols-5 gap-6 px-6 py-6">
         {/* Recipient list */}
         <section className="card col-span-2 self-start">
           <div className="flex items-center justify-between border-b border-line px-5 py-3">

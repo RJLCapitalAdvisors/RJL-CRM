@@ -18,7 +18,7 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Outlook on this computer, and the email signatures the CRM puts under what it drafts for you" />
-      <div className="mx-auto max-w-3xl space-y-4 px-8 py-6">
+      <div className="max-w-3xl space-y-4 px-6 py-6">
         <div id="outlook" className="card">
           <div className="flex items-center justify-between border-b border-line bg-cream px-5 py-3">
             <div className="font-semibold">Outlook on this computer</div>

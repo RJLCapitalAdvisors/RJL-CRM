@@ -142,7 +142,7 @@ export default async function ApartmentsPage({ searchParams }: { searchParams: P
           </>
         }
       />
-      <div className="grid gap-4 px-8 py-4 xl:grid-cols-[300px_1fr]">
+      <div className="grid gap-4 px-6 py-4 xl:grid-cols-[300px_1fr]">
         <ApartmentFilters f={f} cities={cities} neighborhoods={neighborhoods} total={total} />
         <div className="min-w-0">
           <Body compare={compare}>

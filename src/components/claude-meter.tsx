@@ -65,7 +65,7 @@ export function ClaudeMeter() {
   const pathname = usePathname();
   if (outside(pathname)) return null;
   return (
-    <Link href={usagePage(pathname)} title="Open Claude usage" className="block border-t border-line px-5 py-2.5 text-xs text-ink-soft hover:bg-sky/40">
+    <Link href={usagePage(pathname)} title="Open Claude usage" className="block truncate border-t border-line px-4 py-2.5 text-xs text-ink-soft hover:bg-sky/40">
       <span className="text-sky-600">✦</span> Claude: {m ? `${fmtUsd(m.today)} today, ${fmtUsd(m.month)} this month` : "…"}
     </Link>
   );

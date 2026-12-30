@@ -9,8 +9,8 @@ export function NavLink({ href, children, exact = false, except = [] }: { href: 
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-        active ? "bg-ink text-paper" : "text-ink hover:bg-sky/40"
+      className={`flex h-9 items-center gap-3 overflow-hidden whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors ${
+        active ? "bg-ink text-paper shadow-control" : "text-ink-soft hover:bg-sky/40 hover:text-ink"
       }`}
     >
       {children}

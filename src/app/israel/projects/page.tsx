@@ -112,7 +112,7 @@ export default async function IlProjectsPage({ searchParams }: { searchParams: P
           </Link>
         }
       />
-      <div className="grid gap-4 px-8 py-4 xl:grid-cols-[300px_1fr]">
+      <div className="grid gap-4 px-6 py-4 xl:grid-cols-[300px_1fr]">
         <ProjectFiltersRail f={f} cities={cities} neighborhoods={neighborhoods} developers={developers} total={total} />
         <div className="min-w-0">
           <div className="mb-2 flex items-center gap-3"><div id="zoom-tools" className="ml-auto" /></div>

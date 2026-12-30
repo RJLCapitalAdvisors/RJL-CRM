@@ -130,7 +130,7 @@ export default async function Dashboard() {
   return (
     <>
       <PageHeader compact title="Dashboard" subtitle={`${today.toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "long", day: "numeric" })} · ${quietCount} LP follow-ups · ${momentum.length} momentum · ${intros.length} intros to reconsider · ${readyDeals.length + reports.length} ready for launch${showCriteria ? ` · ${proposals.length + stale.length + dupes.length} data updates` : ""}`} />
-      <div className={`grid gap-3 px-5 py-4 md:grid-cols-2 xl:grid-cols-3 ${cols}`}>
+      <div className={`grid gap-3 px-6 py-4 md:grid-cols-2 xl:grid-cols-3 ${cols}`}>
         <Window title="LP follow-ups" count={quietCount} empty={`Everyone you have sent a deal to has responded, or got it less than ${QUIET_AFTER_DAYS} days ago.`}>
           <ul className="divide-y divide-line">
             {quiet.map((g) => (

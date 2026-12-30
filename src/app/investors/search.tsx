@@ -231,7 +231,7 @@ export function InvestorSearch({ rows, preset, presetDealName, presetPlace = nul
   );
 
   return (
-    <div className="grid grid-cols-[300px_1fr] gap-6 px-8 py-6">
+    <div className="grid grid-cols-[300px_1fr] gap-6 px-6 py-6">
       {engagement && dealId && (
         <div className="col-span-2 -mb-3 flex items-center justify-between rounded-lg border border-line bg-cream px-4 py-1.5">
           <div className="flex items-baseline gap-3">

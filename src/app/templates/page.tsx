@@ -26,7 +26,7 @@ export default async function TemplatesPage() {
           </form>
         }
       />
-      <div className="px-8 py-6">
+      <div className="px-6 py-6">
         {templates.length === 0 ? (
           <Empty>No templates yet. New template opens a blank one.</Empty>
         ) : (

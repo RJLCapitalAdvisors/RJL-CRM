@@ -28,7 +28,7 @@ export default async function IlCampaignsPage() {
           </Link>
         }
       />
-      <div className="px-8 py-6">
+      <div className="px-6 py-6">
         {campaigns.length === 0 ? (
           <Empty>No blasts yet. New email blast writes the first one.</Empty>
         ) : (

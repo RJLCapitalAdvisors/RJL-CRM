@@ -11,7 +11,7 @@ export default async function DistributionsPage() {
     return (
       <>
         <PageHeader title="Distribution calculator" />
-        <div className="px-8 py-6 text-sm text-muted">This page is Jonathan&apos;s. Sign in with his account to open it.</div>
+        <div className="px-6 py-6 text-sm text-muted">This page is Jonathan&apos;s. Sign in with his account to open it.</div>
       </>
     );
   }

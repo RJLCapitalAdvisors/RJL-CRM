@@ -26,7 +26,7 @@ export async function ClaudeUsagePage({ workspace, range }: { workspace: Workspa
     return (
       <>
         <PageHeader title="Claude usage" />
-        <div className="mx-auto max-w-4xl px-8 py-6">
+        <div className="max-w-4xl px-6 py-6">
           <div className="card px-5 py-4 text-sm text-ink-soft">The usage log could not be read. If this is a new deployment, its database needs the ClaudeCall table: run &quot;npx prisma db push&quot; against it once.</div>
         </div>
       </>
@@ -35,7 +35,7 @@ export async function ClaudeUsagePage({ workspace, range }: { workspace: Workspa
   return (
     <>
       <PageHeader title="Claude usage" subtitle="What the CRM spends on Claude, by day and by what used it. Days and months are New York time." />
-      <div className="mx-auto max-w-4xl space-y-4 px-8 py-6">
+      <div className="max-w-4xl space-y-4 px-6 py-6">
         <div className="grid grid-cols-3 gap-4">
           {RANGES.map((r) => {
             const on = r.key === picked.key;

@@ -26,7 +26,7 @@ export default function PasteDealPage() {
           </Link>
         }
       />
-      <div className="mx-auto max-w-3xl px-8 py-6">
+      <div className="max-w-3xl px-6 py-6">
         <form action={submitPastedEmail} className="card space-y-4 p-6">
           <div>
             <label className="label" htmlFor="subject">

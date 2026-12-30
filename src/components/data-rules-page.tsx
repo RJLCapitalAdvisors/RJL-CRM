@@ -20,7 +20,7 @@ export async function DataRulesPage({ workspace }: { workspace: Workspace }) {
   return (
     <>
       <PageHeader title="Data rules" subtitle={workspace === "CA" ? "How progress reports are kept, and how Ask the CRM reads files. One rule per line, plain English; it saves as you type." : `How Ask the CRM reads files dropped into ${NAMES[workspace]}: one rule per line, plain English. It saves as you type and the next file is read with it.`} />
-      <div className="mx-auto max-w-4xl space-y-4 px-8 py-6">
+      <div className="max-w-4xl space-y-4 px-6 py-6">
         {report && (
           <div className="card">
             <div className="flex items-center justify-between border-b border-line bg-cream px-4 py-2">

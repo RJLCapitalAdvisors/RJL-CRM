@@ -144,7 +144,7 @@ export default async function HousesPage({ searchParams }: { searchParams: Promi
           </>
         }
       />
-      <div className="grid gap-4 px-8 py-4 xl:grid-cols-[300px_1fr]">
+      <div className="grid gap-4 px-6 py-4 xl:grid-cols-[300px_1fr]">
         <HouseFiltersPanel f={f} cities={cities} neighborhoods={neighborhoods} total={total} compare={compare} />
         <div className="min-w-0">
           <Body compare={compare}>

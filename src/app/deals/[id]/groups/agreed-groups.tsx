@@ -77,7 +77,7 @@ export function AgreedGroups({ dealId, groups, struck, offList = [], confirmed, 
   const sponsorStruck = struck.filter((s) => s.how !== "unticked");
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-4">
+    <div className="max-w-4xl px-6 py-4">
       {(confirmed || sponsorStruck.length > 0) && (
         <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {confirmed ? `${confirmed.by ?? "The sponsor"} confirmed the engagement by email on ${when(confirmed.at)}. ` : ""}

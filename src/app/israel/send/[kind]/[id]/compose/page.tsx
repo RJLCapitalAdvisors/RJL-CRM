@@ -35,7 +35,7 @@ export default async function IlComposePage({ params, searchParams }: { params: 
   return (
     <>
       <PageHeader title={`Send ${noun}: ${unit.name}`} subtitle={`${contacts.length} ${contacts.length === 1 ? "person" : "people"}. Pick a template, touch up the words, choose the files, then Launch. Each person gets their own copy with their name filled in.`} />
-      <div className="px-8 py-5">
+      <div className="px-6 py-5">
         <IlSendClient
           kind={kind as IlKind}
           id={id}

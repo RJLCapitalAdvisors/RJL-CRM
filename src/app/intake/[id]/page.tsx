@@ -124,7 +124,7 @@ export default async function IntakeDetail({ params, searchParams }: { params: P
         }
       />
 
-      <div className="grid grid-cols-5 gap-6 px-8 py-6">
+      <div className="grid grid-cols-5 gap-6 px-6 py-6">
         <section className="col-span-3 space-y-6">
           <form action={updateExtracted.bind(null, it.id)} className="space-y-6">
             <div className="card p-5">

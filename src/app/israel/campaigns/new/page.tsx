@@ -24,7 +24,7 @@ export default async function NewIlCampaignPage() {
           </Link>
         }
       />
-      <div className="px-8 py-6">
+      <div className="px-6 py-6">
         <IlBlastForm templates={[...templates, { id: "", name: "Blank starter", subject: IL_STARTER.subject, bodyHtml: IL_STARTER.bodyHtml }]} roles={[...IL_ROLES]} from={from} me={me?.accounts.IL ?? me?.israelEmail ?? me?.email ?? null} />
       </div>
     </>

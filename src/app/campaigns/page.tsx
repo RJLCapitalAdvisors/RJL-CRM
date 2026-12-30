@@ -52,7 +52,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
           </Link>
         }
       />
-      <div className="space-y-8 px-8 py-6">
+      <div className="space-y-8 px-6 py-6">
         {blasts.length === 0 ? (
           <Empty>
             No blast yet. <strong>New email blast</strong> starts one.

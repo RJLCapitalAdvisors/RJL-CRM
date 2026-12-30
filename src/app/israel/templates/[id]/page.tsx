@@ -44,7 +44,7 @@ export default async function IlTemplatePage({ params }: { params: Promise<{ id:
           </>
         }
       />
-      <div className="mx-auto max-w-4xl px-8 py-6">
+      <div className="max-w-4xl px-6 py-6">
         <TemplateWindow t={{ id: t.id, name: t.name, kind: t.kind, subject: t.subject, bodyHtml: t.bodyHtml }} tokens={ilTokens(kind)} tall />
       </div>
     </>

@@ -115,7 +115,7 @@ export function FaqEditor({ dealId, items }: { dealId: string; items: FaqItem[] 
   );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-6 py-5">
+    <div className="max-w-4xl space-y-6 px-6 py-5">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted">Type straight into a question or answer; it saves on its own. The x erases a question for good. The PDF investors get is built from this list, in this order, every time.</p>
         <span className="text-xs text-muted">{pending ? "Saving…" : note ?? ""}</span>

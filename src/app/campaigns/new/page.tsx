@@ -42,7 +42,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
             </Link>
           }
         />
-        <div className="px-8 py-6">
+        <div className="px-6 py-6">
           <BlastForm
             templates={templates.map((t) => ({ id: t.id, name: t.name, subject: t.subject, bodyHtml: t.bodyHtml }))}
             initialTemplateId={templates.some((t) => t.id === draft.templateId) ? draft.templateId! : templates[0].id}
@@ -83,7 +83,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
             </>
           }
         />
-        <div className="px-8 py-6">
+        <div className="px-6 py-6">
           <BlastForm templates={templates.map((t) => ({ id: t.id, name: t.name, subject: t.subject, bodyHtml: t.bodyHtml }))} initialTemplateId={chosen.id} assetClasses={[...ASSET_CLASSES]} defaultFrom={me ? `${me.name} (${me.email})` : from} me={me?.email ?? null} />
         </div>
       </>
@@ -107,7 +107,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
           </>
         }
       />
-      <div className="px-8 py-6">
+      <div className="px-6 py-6">
         {templates.length === 0 ? (
           <Empty>No blast templates yet. New blast template opens a blank one to write.</Empty>
         ) : (

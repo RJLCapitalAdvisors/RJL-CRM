@@ -928,26 +928,27 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
     setFontSize(SIZES.includes(pt) ? pt : "11");
   };
 
-  const pill = (selected: boolean, on = true) => `flex items-center gap-1.5 rounded-full border py-1 pl-1.5 pr-1 text-sm ${selected ? "border-sky-600 bg-sky" : on ? "border-line bg-paper" : "border-line bg-cream-50 opacity-60"}`;
+  // a firm's token: a straight tile, the same size as every other, in even columns (design cleanup, Dec 30, 2026: "straighter")
+  const pill = (selected: boolean, on = true) => `flex h-full items-start gap-0.5 rounded-md border px-2 py-1.5 text-sm ${selected ? "border-sky-600 bg-sky" : on ? "border-line bg-paper" : "border-line bg-cream-50 opacity-60"}`;
+  const tokenBtn = "-my-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded px-1 text-xs hover:bg-black/5";
   const saveLabel = saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : saveState === "dirty" ? "Unsaved changes" : saved?.savedAt ? `Saved ${new Date(saved.savedAt).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "";
 
   // the order of the tokens is worked out here, after every piece of state it reads exists (it crashed the Follow ups page when it ran above the results state, Oct 1, 2026)
   const ordered = [...firms].sort((a, b) => (followup ? bucket(a) - bucket(b) : sendBucket(a) - sendBucket(b)));
   return (
-    <div className="mx-auto max-w-[1400px] space-y-3 px-5 py-4">
+    <div className="space-y-3 px-6 py-4">
       {/* recipients */}
-      <div className="card p-3">
-        <div className="mb-2 flex items-center justify-between text-xs text-muted">
-          <span>
+      <div className="card">
+        <div className="card-head">
+          <span className="shrink-0">Recipients</span>
+          <span className="min-w-0 flex-1 text-xs font-normal text-muted">
             Sending individually to {include.size} firm{include.size === 1 ? "" : "s"}. General is everyone&apos;s starting point; click a firm to see and tweak its own email; the arrow picks people; x leaves it out.
           </span>
-          <div className="flex items-center gap-3">
-            {saveLabel && <span className={saveState === "dirty" ? "text-amber-700" : "text-muted"}>{saveLabel}</span>}
-          </div>
+          {saveLabel && <span className={`shrink-0 text-xs font-normal ${saveState === "dirty" ? "text-amber-700" : "text-muted"}`}>{saveLabel}</span>}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <div className={`${pill(current === GENERAL)} min-w-[480px] pr-3`}>
-            <button type="button" className="flex w-full items-center gap-2" onClick={() => setCurrent(GENERAL)} title="The email everyone gets, with no name in the greeting. Edit it once here.">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-1.5 p-3">
+          <div className={`${pill(current === GENERAL)} col-span-full !items-center`}>
+            <button type="button" className="flex w-full items-center gap-2 text-left" onClick={() => setCurrent(GENERAL)} title="The email everyone gets, with no name in the greeting. Edit it once here.">
               <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-ink text-white">
                 <PenLine className="h-3 w-3" />
               </span>
@@ -963,9 +964,11 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
             return (
               <div key={f.rowId} id={`firm-${f.rowId}`} className="relative">
                 <div style={tone(f, selected)} className={`${pill(selected, on)} ${res?.ok ? "border-emerald-500" : ""} ${shaded(f) && !on && !selected ? "opacity-60" : ""} ${selected ? "ring-2 ring-sky-600 ring-offset-1" : ""}`} title={shaded(f) ? (f.followupTo ? "Answered, passed or already followed up: left out unless you turn it on with +" : "No sent deal email on record for this firm: a follow-up cannot reply to it") : undefined}>
-                  <button type="button" className="flex items-center gap-1.5" onClick={() => setCurrent(f.rowId)} title={f.status >= 2 ? "Sent earlier; the + sends it again with the current email" : "Show this firm's email"}>
-                    <CompanyLogo domain={f.domain} name={f.company} size={18} />
-                    <span className="font-medium">{f.company}</span>
+                  <button type="button" className="flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => setCurrent(f.rowId)} title={f.status >= 2 ? "Sent earlier; the + sends it again with the current email" : "Show this firm's email"}>
+                    <span className="mt-0.5 shrink-0"><CompanyLogo domain={f.domain} name={f.company} size={18} /></span>
+                    <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium leading-5" title={f.company}>{f.company}</span>
+                    <span className="flex flex-wrap items-baseline gap-x-1.5 leading-4">
                     {res?.to?.length && !res.pending ? (
                       // who the email went to, the ones it bounced for struck through, and anyone picked since who has not had it (+ Colin)
                       <span className="text-xs text-muted">
@@ -987,27 +990,29 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                     {!followup && f.status >= 2 && !res && <span className="text-xs text-muted">{on ? "sending again" : "sent earlier"}</span>}
                     {followup && !res && <span className="text-xs text-muted">{f.unreached ? "nobody there has it (bounced or left): send it again from Send deal" : !f.followupTo ? "no sent email on record" : f.status === 2 ? `sent ${f.sentOn ? new Date(f.sentOn).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) : "earlier"}, quiet` : f.status === 3 ? `followed up${(f.followups ?? 0) > 1 ? ` ${f.followups}x` : ""}, quiet` : f.status >= 7 ? (f.defaultContactIds.some((id) => f.people.find((p) => p.id === id)?.unsubscribed) ? "unsubscribed" : "passed") : "answered"}</span>}
                     {followup && res?.ok && <span className="text-xs text-muted">{round > 1 ? `follow-up ${round} sent` : "followed up"}</span>}
+                    </span>
+                    </span>
                   </button>
                   {(
                     <>
-                      <button type="button" className="rounded-full px-1 text-xs text-muted hover:bg-cream" onClick={() => setPicker(picker === f.rowId ? null : f.rowId)} title="Pick who at this firm gets it">
+                      <button type="button" className={`${tokenBtn} text-muted`} onClick={() => setPicker(picker === f.rowId ? null : f.rowId)} title="Pick who at this firm gets it">
                         ▾
                       </button>
-                      <button type="button" className="rounded-full px-1 text-xs text-muted hover:bg-cream" onClick={() => setInclude((s) => { const n = new Set(s); if (n.has(f.rowId)) n.delete(f.rowId); else n.add(f.rowId); return n; })} title={on ? "Leave this firm out" : "Include this firm"}>
+                      <button type="button" className={`${tokenBtn} text-muted`} onClick={() => setInclude((s) => { const n = new Set(s); if (n.has(f.rowId)) n.delete(f.rowId); else n.add(f.rowId); return n; })} title={on ? "Leave this firm out" : "Include this firm"}>
                         {on ? "×" : "+"}
                       </button>
                       {needsResend(f) && !launching && (
-                        <button type="button" className="rounded-full px-1.5 text-xs font-medium text-red-700 hover:bg-cream" disabled={pending} onClick={() => sendAgain(f)} title={freshFor(f).length ? `Send this email to ${freshFor(f).map((id) => f.people.find((x) => x.id === id)?.name).join(", ")}` : `Pick someone at ${f.company} with ▾, then click here`}>
+                        <button type="button" className={`${tokenBtn} font-medium text-red-700`} disabled={pending} onClick={() => sendAgain(f)} title={freshFor(f).length ? `Send this email to ${freshFor(f).map((id) => f.people.find((x) => x.id === id)?.name).join(", ")}` : `Pick someone at ${f.company} with ▾, then click here`}>
                           {freshFor(f).length ? `send to ${freshFor(f).map((id) => f.people.find((x) => x.id === id)?.name.split(" ")[0]).join(", ")}` : "send again"}
                         </button>
                       )}
                       {res && !res.pending && !launching && !needsResend(f) && freshFor(f).length > 0 && (
-                        <button type="button" className="rounded-full px-1.5 text-xs text-sky-700 hover:bg-cream" disabled={pending} onClick={() => sendAgain(f)} title={`Send this email to ${freshFor(f).map((id) => f.people.find((x) => x.id === id)?.name).join(", ")} only; the people who got it are not sent it again`}>
+                        <button type="button" className={`${tokenBtn} text-sky-700`} disabled={pending} onClick={() => sendAgain(f)} title={`Send this email to ${freshFor(f).map((id) => f.people.find((x) => x.id === id)?.name).join(", ")} only; the people who got it are not sent it again`}>
                           {`send to ${freshFor(f).map((id) => f.people.find((x) => x.id === id)?.name.split(" ")[0]).join(", ")}`}
                         </button>
                       )}
                       {!launching && !(res && !res.pending && (needsResend(f) || freshFor(f).length > 0 || !res.ok && !delivered(f.rowId))) && (
-                        <button type="button" className={`rounded-full px-1 text-xs hover:bg-cream ${armedOne?.rowId === f.rowId ? "text-red-700" : "text-muted"}`} disabled={pending} onClick={() => sendOne(f)} title={`Send ${f.company} its email now, on its own (two clicks)`}>
+                        <button type="button" className={`${tokenBtn} ${armedOne?.rowId === f.rowId ? "text-red-700" : "text-muted"}`} disabled={pending} onClick={() => sendOne(f)} title={`Send ${f.company} its email now, on its own (two clicks)`}>
                           <Send className="h-3.5 w-3.5" />
                         </button>
                       )}
@@ -1015,7 +1020,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                   )}
                 </div>
                 {picker === f.rowId && (
-                  <div ref={pickerBox} className="absolute left-0 z-20 mt-1 w-72 rounded-md border border-line bg-paper p-2 shadow-lg">
+                  <div ref={pickerBox} className="absolute left-0 top-full z-20 mt-1 w-72 rounded-md border border-line bg-paper p-2 shadow-lg">
                     <div className="mb-1 text-xs text-muted">Who at {f.company} gets it; the star says who the greeting addresses (click anywhere else to close)</div>
                     {f.people.map((p) => (
                       <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-cream">
@@ -1037,12 +1042,13 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
               </div>
             );
           })}
-          {firms.length === 0 && <span className="text-sm text-muted">No groups on this deal yet. Finalize the engagement letter first.</span>}
+          {firms.length === 0 && <span className="col-span-full text-sm text-muted">No groups on this deal yet. Finalize the engagement letter first.</span>}
+          <div className="col-span-full flex flex-wrap items-center gap-2 pt-1.5">
           <button type="button" className={`btn-secondary px-2.5 py-1 text-xs ${whoOpen ? "ring-1 ring-sky-600" : ""}`} onClick={() => setWhoOpen((o) => !o)} title="The people ticked across every firm, with what we hold on them; type a first name to save it on the contact">
             {whoOpen ? "Hide the recipients" : "Who is receiving this?"}
           </button>
           <div className="relative">
-            <input value={addQ} onChange={(e) => searchAdd(e.target.value)} placeholder="Add a group…" className="input w-44 py-1 text-sm" title="Add a firm to this deal: it joins the progress report and gets a token here" />
+            <input value={addQ} onChange={(e) => searchAdd(e.target.value)} placeholder="Add a group…" className="input w-56 py-1 text-[13px]" title="Add a firm to this deal: it joins the progress report and gets a token here" />
             {addOpts.length > 0 && (
               <ul className="absolute left-0 z-20 mt-1 w-64 overflow-hidden rounded-md border border-line bg-paper shadow-lg">
                 {addOpts.map((o) => (
@@ -1055,8 +1061,9 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
               </ul>
             )}
           </div>
+          </div>
           {whoOpen && (
-            <div className="basis-full rounded-md border border-line bg-cream-50 px-3 py-2 text-sm">
+            <div className="col-span-full rounded-md border border-line bg-cream-50 px-3 py-2 text-sm">
               {(() => {
                 const list = firms.filter((f) => include.has(f.rowId)).map((f) => ({ f, people: f.people.filter((p) => (to[f.rowId] ?? new Set<string>()).has(p.id)) })).filter((x) => x.people.length);
                 const people = list.reduce((n, x) => n + x.people.length, 0);
@@ -1114,8 +1121,10 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
 
       {/* attachments: only what the sponsor sent us on this deal, in three columns (PDFs, Excel, other; Jonathan, Oct 13, 2026),
           each column scrolling past five files so the window stays the same height */}
-      <div className="card px-4 py-2 text-sm">
-        {files.length === 0 && <span className="text-xs text-muted">{filesEmptyNote ?? "Attachments: no files from the sponsor on this deal yet (they arrive through deals@)."}</span>}
+      <div className="card flex gap-4 px-4 py-2.5 text-sm">
+        <div className="label mb-0 w-24 shrink-0 pt-0.5">Attachments</div>
+        <div className="min-w-0 flex-1">
+        {files.length === 0 && <span className="text-xs text-muted">{filesEmptyNote ?? "No files from the sponsor on this deal yet (they arrive through deals@)."}</span>}
         {files.length > 0 && (
           <div className="grid grid-cols-3 gap-x-5">
             {([["PDFs", (n: string) => /\.pdf$/i.test(n)], ["Excel", (n: string) => /\.(xlsx|xlsm|xls|csv)$/i.test(n)], ["Other", (n: string) => !/\.(pdf|xlsx|xlsm|xls|csv)$/i.test(n)]] as [string, (n: string) => boolean][]).map(([title, test]) => {
@@ -1123,8 +1132,8 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
               const ticked = group.filter((f) => chosenFiles.has(f.key)).length;
               return (
                 <div key={title} className="min-w-0">
-                  <div className="mb-0.5 text-[11px] text-muted">
-                    {title} <span className="text-stone-400">{group.length}{ticked ? ` · ${ticked} ticked` : ""}</span>
+                  <div className="mb-1 text-xs font-medium text-ink-soft">
+                    {title} <span className="font-normal text-muted">{group.length}{ticked ? ` · ${ticked} ticked` : ""}</span>
                   </div>
                   <div className="max-h-[7.25rem] space-y-0.5 overflow-y-auto pr-1">
                     {group.length === 0 && <div className="text-xs text-stone-400">none</div>}
@@ -1154,18 +1163,19 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
           </div>
         )}
         {addFilesTo && (
-          <div className={files.length ? "mt-2 border-t border-stone-200 pt-2" : "mt-1.5"}>
+          <div className={files.length ? "mt-2 border-t border-line pt-2" : "mt-1.5"}>
             <ReachFileAdd dealId={addFilesTo} have={files.map((f) => f.name)} onAdded={(f) => { setFileNote(null); setAddedFiles((a) => [...a, f]); setChosenFiles((s) => new Set(s).add(f.key)); }} />
             {fileNote && <div className="mt-1 text-xs text-red-700">{fileNote}</div>}
           </div>
         )}
+        </div>
       </div>
 
       {/* the template: the General email is that exact template with the deal's facts filled in (a follow-up has no template: one line above the quoted deal email) */}
       {!followup && <div className="card px-4 py-2.5 text-sm">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-muted">Template</span>
-          <span className="font-medium">{templates.find((t) => t.id === templateId)?.name ?? "none chosen yet"}</span>
+          <span className="label mb-0 w-24 shrink-0">Template</span>
+          <span className="ml-1 font-medium">{templates.find((t) => t.id === templateId)?.name ?? "none chosen yet"}</span>
           <button type="button" className="btn-secondary px-2.5 py-1 text-xs" onClick={() => setPickOpen((o) => !o)}>
             {pickOpen ? "Close" : "Change template"}
           </button>
@@ -1206,8 +1216,8 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
         {!cur && (
           <div className="sticky top-4 self-start">
             <div className="card p-3">
-              <div className="mb-1 flex items-center gap-1.5 text-sm font-semibold">
-                <PenLine className="h-4 w-4" /> Ask the CRM to change this email
+              <div className="mb-1 flex items-start gap-1.5 text-sm font-semibold leading-5">
+                <PenLine className="mt-0.5 h-4 w-4 shrink-0" /> Ask the CRM to change this email
               </div>
               <p className="mb-2 text-xs text-muted">Say what to change and Claude rewrites the General email. Every firm&apos;s email follows.</p>
               <textarea
@@ -1244,19 +1254,19 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
               )}
             </div>
           )}
-          <div className="flex items-center justify-between border-b border-line bg-cream px-4 py-2.5 text-sm">
-            <div className="flex items-center gap-2">
+          <div className="card-head font-normal">
+            <div className="flex min-w-0 items-center gap-2">
               {cur ? <CompanyLogo domain={cur.domain} name={cur.company} size={18} /> : <PenLine className="h-4 w-4" />}
-              <span className="font-semibold">{cur ? `${followup ? "Follow-up to" : "Email to"} ${cur.company}` : followup ? "General follow-up" : "General email"}</span>
+              <span className="shrink-0 font-semibold">{cur ? `${followup ? "Follow-up to" : "Email to"} ${cur.company}` : followup ? "General follow-up" : "General email"}</span>
               {cur ? (
                 <span className="text-xs text-muted">to {cur.people.filter((p) => (to[cur.rowId] ?? new Set()).has(p.id)).map((p) => p.email).join(", ") || "nobody picked"}</span>
               ) : (
                 <span className="text-xs text-muted">no name in the greeting; each firm gets this with its starred people&apos;s first names, and every edit here reaches every firm</span>
               )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
               {!cur && (
-                <button type="button" className="text-xs text-sky-700 hover:underline disabled:opacity-50" onClick={refreshLatest} disabled={pending || rendering} title="Read the newest model on the deal into the ticket, then update the figures in this email. Paragraphs you edited keep your wording; any whose figures changed are named so you can check them.">
+                <button type="button" className="inline-flex items-center gap-1 text-xs text-sky-700 hover:underline disabled:opacity-50" onClick={refreshLatest} disabled={pending || rendering} title="Read the newest model on the deal into the ticket, then update the figures in this email. Paragraphs you edited keep your wording; any whose figures changed are named so you can check them.">
                   refresh from latest info
                   <ClaudeMark />
                 </button>
@@ -1270,19 +1280,19 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
           </div>
           <div className="px-4 py-3">
             <div className="mb-2 flex items-center gap-2 text-sm">
-              <span className="w-14 text-xs text-muted">Cc</span>
+              <span className="w-14 shrink-0 text-xs font-medium text-muted">Cc</span>
               <input value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Copied on every firm's email, e.g. aviel@rjlcapadvisors.com" className="input py-1" />
               {team.filter((t) => !ccList().some((x) => x.toLowerCase() === t.email.toLowerCase())).map((t) => (
-                <button key={t.email} type="button" className="chip shrink-0 text-[11px] hover:bg-cream" onClick={() => setCc((v) => (v.trim() ? `${v.trim().replace(/[,;]$/, "")}, ${t.email}` : t.email))} title={`Copy ${t.name}`}>
+                <button key={t.email} type="button" className="chip shrink-0 border border-line bg-paper text-[11px] hover:bg-cream" onClick={() => setCc((v) => (v.trim() ? `${v.trim().replace(/[,;]$/, "")}, ${t.email}` : t.email))} title={`Copy ${t.name}`}>
                   + {t.name.split(" ")[0]}
                 </button>
               ))}
             </div>
             <div className="mb-2 flex items-center gap-2 text-sm">
-              <span className="w-14 text-xs text-muted">Subject</span>
+              <span className="w-14 shrink-0 text-xs font-medium text-muted">Subject</span>
               <input value={shown?.subject ?? ""} onChange={(e) => setSubject(e.target.value)} className="input py-1" />
             </div>
-            <div className="rounded-md border border-line bg-white focus-within:border-sky-600">
+            <div className="overflow-hidden rounded-md border border-line-strong bg-white focus-within:border-sky-600">
               <div className="flex items-center gap-0.5 border-b border-line bg-cream-50 px-2 py-1">
                 {(
                   [
@@ -1297,7 +1307,7 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                     key={c}
                     type="button"
                     title={title}
-                    className="btn-ghost p-1"
+                    className="btn-ghost h-7 w-7 p-0"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       editor.current?.focus();
@@ -1308,14 +1318,14 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
                     <Icon className="h-3.5 w-3.5" />
                   </button>
                 ))}
-                <select value={fontName} onChange={(e) => applyFontName(e.target.value)} onMouseDown={(e) => e.stopPropagation()} className="ml-2 h-6 rounded border border-line bg-white px-1 text-xs" title="Font">
+                <select value={fontName} onChange={(e) => applyFontName(e.target.value)} onMouseDown={(e) => e.stopPropagation()} className="ml-2 h-7 rounded border border-line-strong bg-white px-1 text-xs" title="Font">
                   {FONTS.map((f) => (
                     <option key={f} value={f}>
                       {f}
                     </option>
                   ))}
                 </select>
-                <select value={fontSize} onChange={(e) => applyFontSize(e.target.value)} className="h-6 rounded border border-line bg-white px-1 text-xs" title="Size (pt)">
+                <select value={fontSize} onChange={(e) => applyFontSize(e.target.value)} className="h-7 rounded border border-line-strong bg-white px-1 text-xs" title="Size (pt)">
                   {SIZES.map((z) => (
                     <option key={z} value={z}>
                       {z}
@@ -1346,11 +1356,11 @@ export function SendClient({ mode = "send", round = 1, dealId, firms: firmsAtOpe
 
       {/* actions */}
       <div className="card flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="text-sm text-muted">
+        <div className="min-w-0 flex-1 text-sm text-muted">
           {note ?? `${itemsToSend().length} ${followup ? "follow-up" : "email"}${itemsToSend().length === 1 ? "" : "s"} ready. Each firm gets the General ${followup ? "follow-up as a reply all on its deal email" : "email with its person's name"}, the ${chosenFiles.size} attachment${chosenFiles.size === 1 ? "" : "s"} ticked above and your signature.`}
           {countdown != null && launching && <span className="ml-2 tabular-nums text-ink">{countdown > 0 ? `next in ${countdown}s` : "sending now…"}</span>}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 [&_.btn-primary]:whitespace-nowrap [&_.btn-secondary]:whitespace-nowrap">
           {followup && !launching && !scheduledFor && (
             <label className="flex items-center gap-1.5 text-xs text-muted" title="Leave empty to send now. With a day and time, the follow-ups wait and go on their own then, the first at that minute and the rest one after another. The time is New York time wherever you are.">
               Send at

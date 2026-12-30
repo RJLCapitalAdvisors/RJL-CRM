@@ -24,7 +24,7 @@ export default async function IlSubmissionFormsPage() {
   return (
     <>
       <PageHeader title="Submission forms" subtitle="Send a developer or broker the link; they fill the form in on a webpage and submit. Only a complete submission goes through, and it lands in The Que." />
-      <div className="mx-auto max-w-4xl space-y-4 px-8 py-6">
+      <div className="max-w-4xl space-y-4 px-6 py-6">
         {FORMS.map((f) => {
           const url = `${base}/submit/israel/${f.kind}`;
           return (
